@@ -1,0 +1,21 @@
+{
+  "name": "Pulse",
+  "short_name": "Pulse",
+  "start_url": "/pulse-app/",
+  "scope": "/pulse-app/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/pulse-app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/pulse-app/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
