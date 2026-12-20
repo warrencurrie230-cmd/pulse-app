@@ -1,11 +1,11 @@
-// COACH: bring in the plan from Pulse Coach, and copy your data back to it for reviews.
+// COACH tab: open your AI coach, bring in the plan from Pulse Coach, and copy your data back to it for reviews.
 import { useState } from 'react';
-import { Linking, ScrollView, Text, TextInput, View } from 'react-native';
-import { copy, paste } from '../lib/clipboard';
-import { useData } from '../lib/store';
-import { COACH_URL, coachExport } from '../lib/coachplan';
-import { fmtDay } from '../lib/dates';
-import { Button, C, Card, H2, H3, Row, Small, s } from '../components/ui';
+import { Linking, Text, TextInput, View } from 'react-native';
+import { copy, paste } from '../../lib/clipboard';
+import { useData } from '../../lib/store';
+import { COACH_URL, coachExport } from '../../lib/coachplan';
+import { fmtDay } from '../../lib/dates';
+import { Button, C, Card, H2, H3, Row, Screen, Small, s } from '../../components/ui';
 
 
 
@@ -42,8 +42,8 @@ export default function Coach() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-      <Card style={{ backgroundColor: C.plum }}>
+    <Screen title="Coach">
+      <Card style={{ backgroundColor: C.plum, marginTop: 8 }}>
         <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>Pulse Coach</Text>
         <Text style={{ color: '#fff', opacity: 0.85, marginTop: 6, fontSize: 15, lineHeight: 21 }}>
           Your coach lives in Claude. Fill in your profile and instructions there, chat, and build a plan. Then copy it and import it here.
@@ -93,6 +93,6 @@ export default function Coach() {
         {shown && <TextInput value={shown} multiline editable={false} selectTextOnFocus style={[s.input, { minHeight: 160, marginTop: 12, fontSize: 12 }]} accessibilityLabel="Your data" />}
       </Card>
       <Small style={{ marginTop: 14 }}>Your plan and data stay on this phone. Data only goes to Claude when you paste it into Pulse Coach.</Small>
-    </ScrollView>
+    </Screen>
   );
 }

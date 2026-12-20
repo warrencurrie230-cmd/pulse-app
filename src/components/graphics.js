@@ -63,6 +63,7 @@ export function Chart({ data, color = C.coral, unit = '', bars = false, band = n
 
 const ICONS = {
   today: ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16', 'M12 8v4l3 2'],
+  coach: ['M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z', 'M7 11h2l1.5-2.5 2 5 1.5-2.5h3'],
   train: ['M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12'],
   log: ['M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'],
   progress: ['M4 19V5M4 19h16M8 15l4-4 3 3 5-6'],
