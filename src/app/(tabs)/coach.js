@@ -8,7 +8,6 @@ import { fmtDay } from '../../lib/dates';
 import { Button, C, Card, H2, H3, Row, Screen, Small, s } from '../../components/ui';
 
 
-
 function Note({ msg, at }) {
   if (!msg || msg.at !== at) return null;
   return <Text style={{ color: msg.ok ? C.go : C.low, marginTop: 10, fontSize: 15 }} accessibilityLiveRegion="polite">{msg.text}</Text>;
@@ -36,8 +35,8 @@ export default function Coach() {
     setMsg({ at: 'import', ok: false, text: 'Couldn’t read the clipboard. Long-press the box below, tap Paste, then tap Import.' });
   };
   const copyData = async () => {
-    const t = coachExport(metrics, workouts, plan, 28, data.food);
-    try { await copy(t); setShown(null); setMsg({ at: 'copy', ok: true, text: 'Copied your last 4 weeks. In Pulse Coach, open Check-in, tap Paste, add how it’s going, then tap “Review and update my plan”.' }); }
+    const t = coachExport(metrics, workouts, plan, 56, data.food);
+    try { await copy(t); setShown(null); setMsg({ at: 'copy', ok: true, text: 'Copied your last 8 weeks. Open Pulse Coach and tap Paste in the “Your training data” box: on the Coach tab before building a plan, or on Check-in to update one.' }); }
     catch { setShown(t); setMsg({ at: 'copy', ok: false, text: 'Copying isn’t allowed here. Select the text below and copy it yourself.' }); }
   };
 
@@ -46,12 +45,20 @@ export default function Coach() {
       <Card style={{ backgroundColor: C.plum, marginTop: 8 }}>
         <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>Pulse Coach</Text>
         <Text style={{ color: '#fff', opacity: 0.85, marginTop: 6, fontSize: 15, lineHeight: 21 }}>
-          Your coach lives in Claude. Fill in your profile and instructions there, chat, and build a plan. Then copy it and import it here.
+          Your coach lives in Claude. Copy your training data below, open Pulse Coach and paste it, fill in your profile and instructions, chat, and build a plan. Then copy the plan and import it here.
         </Text>
         <Button title="Open Pulse Coach" style={{ marginTop: 14, alignSelf: 'flex-start' }} onPress={() => Linking.openURL(COACH_URL)} />
       </Card>
 
-      <H2>Import plan</H2>
+      <H2>1. Send your training to the coach</H2>
+      <Card>
+        <Small>Do this before building a plan, and again at each check-in. Copies your last 8 weeks: a summary (fitness, weekly hours per sport, paces, best lifts), daily readiness, HRV, resting HR, sleep, energy, weight and steps, food logged, and every session with sets and load.</Small>
+        <Button title="Copy my data for the coach" style={{ marginTop: 12 }} onPress={copyData} />
+        <Note msg={msg} at="copy" />
+        {shown && <TextInput value={shown} multiline editable={false} selectTextOnFocus style={[s.input, { minHeight: 160, marginTop: 12, fontSize: 12 }]} accessibilityLabel="Your data" />}
+      </Card>
+
+      <H2>2. Import the plan</H2>
       <Card>
         <Small>In Pulse Coach, open Plan and tap “Copy plan for Pulse”. Then come back here.</Small>
         <Button title="Paste and import" style={{ marginTop: 12 }} onPress={pasteAndImport} />
@@ -84,14 +91,6 @@ export default function Coach() {
         </>
       )}
 
-      <H2>Check in</H2>
-      <Card>
-        <Small>Once a week, or when something changes, send your training to the coach so it can update the plan. Copies your last 4 weeks (readiness, HRV, resting HR, sleep, energy, weight, steps, food logged, and every session with sets and load) so the coach can review how it’s going.</Small>
-        <Button title="Copy my data for the coach" style={{ marginTop: 12 }} onPress={copyData} />
-        <Note msg={msg} at="copy" />
-        <Small style={{ marginTop: 10 }}>Then: Pulse Coach → Check-in → Paste → Review and update my plan → Copy updated plan → back here → Paste and import.</Small>
-        {shown && <TextInput value={shown} multiline editable={false} selectTextOnFocus style={[s.input, { minHeight: 160, marginTop: 12, fontSize: 12 }]} accessibilityLabel="Your data" />}
-      </Card>
       <Small style={{ marginTop: 14 }}>Your plan and data stay on this phone. Data only goes to Claude when you paste it into Pulse Coach.</Small>
     </Screen>
   );

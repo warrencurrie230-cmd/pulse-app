@@ -98,11 +98,64 @@ export function todaysNutrition(plan, date) {
   return { training, ...m, water: plan.nutrition.waterLitres, meals: plan.nutrition.meals, avoid: plan.nutrition.avoid, notes: plan.nutrition.notes };
 }
 
-// A compact summary of the last 4 weeks to paste into Pulse Coach for a review.
-export function coachExport(metrics, workouts, plan, days = 28, food = {}) {
+// Group sports into the names a coach thinks in.
+function sportOf(w) {
+  const s = String(w.sport || '').toLowerCase(), n = String(w.name || '').toLowerCase();
+  if (/swim/.test(s) || /swim|pool/.test(n)) return 'Swim';
+  if (/ride|bike|cycl/.test(s) || /ride|bike|cycl|zwift|trainer/.test(n)) return 'Bike';
+  if (/run/.test(s) || /\brun|jog/.test(n)) return 'Run';
+  if (w.type === 'strength' || /weight/.test(s)) return 'Strength';
+  if (w.type === 'mobility') return 'Mobility';
+  return w.sport || 'Other';
+}
+const paceTxt = (min, km, per) => { const p = (min / km) * per; return `${Math.floor(p)}:${String(Math.round((p % 1) * 60)).padStart(2, '0')}`; };
+
+// The headline numbers a coach needs before planning: fitness, recovery baselines, what you do and how fast, and your best lifts.
+function summaryLines(metrics, list, from, to) {
+  const out = ['SUMMARY'];
+  const latest = Object.keys(metrics).filter(d => d <= to && metrics[d].ctl != null).sort().pop();
+  if (latest) { const m = metrics[latest]; out.push(`Fitness (CTL) ${Math.round(m.ctl)}, fatigue (ATL) ${Math.round(m.atl)}, form ${Math.round(m.ctl - m.atl)} (intervals.icu, ${latest})`); }
+  const last14 = Object.keys(metrics).filter(d => d > key(addDays(parse(to), -14)) && d <= to);
+  const av = f => { const v = last14.map(d => metrics[d][f]).filter(x => x != null); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; };
+  const base = [['HRV', av('hrv'), 'ms'], ['resting HR', av('rhr'), 'bpm'], ['sleep', av('sleep'), 'h'], ['energy', av('bb'), '/100']].filter(x => x[1] != null);
+  if (base.length) out.push('14-day averages: ' + base.map(([l, v, u]) => `${l} ${v} ${u}`).join(', '));
+  const w = Object.keys(metrics).filter(d => d <= to && metrics[d].weight != null).sort().pop();
+  if (w) out.push(`Latest weight ${metrics[w].weight} kg (${w})`);
+  const weeks = Math.max(1, Math.round((parse(to) - parse(from)) / 6048e5));
+  const by = {};
+  for (const x of list) { const s = sportOf(x); (by[s] = by[s] || []).push(x); }
+  for (const [s, xs] of Object.entries(by).sort((a, b) => b[1].length - a[1].length)) {
+    const min = xs.reduce((a, x) => a + (+x.min || 0), 0), km = xs.reduce((a, x) => a + (+x.km || 0), 0);
+    let line = `${s}: ${xs.length} sessions (${Math.round((xs.length / weeks) * 10) / 10} a week), ${Math.round(min / 60 * 10) / 10} h total`;
+    const paced = xs.filter(x => x.km > 0 && x.min > 0), pk = paced.reduce((a, x) => a + x.km, 0), pm = paced.reduce((a, x) => a + x.min, 0);
+    if (km) line += `, ${Math.round(km)} km`;
+    if (s === 'Run' && pk) line += `, average pace ${paceTxt(pm, pk, 1)} /km, longest ${Math.max(...paced.map(x => x.km))} km`;
+    if (s === 'Swim' && pk) line += `, average pace ${paceTxt(pm, pk, 0.1)} /100 m, longest ${Math.round(Math.max(...paced.map(x => x.km)) * 1000)} m`;
+    if (s === 'Bike' && pk) line += `, average speed ${Math.round((pk / pm) * 600) / 10} km/h, longest ${Math.round(Math.max(...paced.map(x => x.min)))} min`;
+    const hrs = xs.map(x => x.hr).filter(Boolean);
+    if (hrs.length) line += `, average HR ${Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length)}`;
+    out.push(line);
+  }
+  const best = {};
+  for (const x of list) for (const st of x.sets || []) { const kg = +st.w || 0; if (kg && (!best[st.ex] || kg > best[st.ex].w || (kg === best[st.ex].w && +st.r > +best[st.ex].r))) best[st.ex] = { w: kg, r: st.r }; }
+  if (Object.keys(best).length) out.push('Best sets logged: ' + Object.entries(best).map(([e, b]) => `${e} ${b.w} kg × ${b.r}`).join('; '));
+  const wk = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const a = key(addDays(parse(to), -7 * i - 6)), b = key(addDays(parse(to), -7 * i));
+    const xs = list.filter(x => x.date >= a && x.date <= b);
+    wk.push(`${a}: ${xs.length} sessions, ${Math.round(xs.reduce((s, x) => s + (+x.min || 0), 0) / 6) / 10} h`);
+  }
+  out.push('Week by week (7 days starting): ' + wk.join(' | '));
+  if (!list.length) out.push('No sessions recorded in this period.');
+  return out;
+}
+
+// A summary of the last 8 weeks to paste into Pulse Coach, for building a plan and for check-ins.
+export function coachExport(metrics, workouts, plan, days = 56, food = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));

@@ -66,6 +66,7 @@ export function mapActivity(a) {
     t: Date.parse(a.start_date_local) || 0,
     name: a.name || a.type || 'Activity',
     type: TYPES[a.type] || 'cardio',
+    sport: a.type || null, // e.g. Run, Ride, VirtualRide, Swim, WeightTraining
     min: secs ? Math.round(secs / 60) : null,
     km: a.distance ? r1(a.distance / 1000) : null,
     hr: n(a.average_heartrate) && Math.round(a.average_heartrate),
