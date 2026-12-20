@@ -6,6 +6,9 @@ import { addDays, key, parse } from './dates';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 
+// The Pulse Coach page in Claude.
+export const COACH_URL = 'https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt';
+
 const TYPES = ['strength', 'run', 'bike', 'swim', 'mobility', 'sport', 'rest'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const num = v => (v == null || v === '' || isNaN(+v) ? null : +v);
@@ -42,6 +45,8 @@ export function readPlan(text) {
     },
     rules: (Array.isArray(p.rules) ? p.rules : []).map(String),
     review: String(p.review || ''),
+    version: Math.max(1, Math.round(num(p.version) ?? 1)),
+    updated: num(p.updated) ?? num(p.created) ?? Date.now(),
     imported: Date.now(),
   };
 }
@@ -123,3 +128,13 @@ export function sessionFor(data, date) {
 
 // A workout by its id: a built-in one (e.g. "fbA") or a coach plan day ("plan-2026-12-21").
 export const workoutById = (id, plan) => (String(id).startsWith('plan-') ? planWorkout(plan, String(id).slice(5)) : LIB[id] || null);
+
+// Whether it's time to check in with the coach, and why. Null when not due.
+export function checkinDue(plan, date) {
+  if (!plan) return null;
+  const since = Math.floor((Date.now() - (plan.updated || plan.imported)) / 86400000);
+  if (date > plan.end) return 'Your coach’s plan has finished. Check in to get the next block.';
+  if (key(addDays(parse(date), 3)) >= plan.end) return `Your plan ends ${plan.end === date ? 'today' : 'in a few days'}. Check in so your coach can plan what’s next.`;
+  if (since >= 7) return `It’s been ${since} days since your plan was updated. Check in so your coach can adjust it to how training is going.`;
+  return null;
+}

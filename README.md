@@ -64,6 +64,7 @@ https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt
 1. In Pulse Coach, fill in **Profile** and **Instructions**, then chat on the **Coach** tab. It asks questions, then you tap **Build my plan**.
 2. On the **Plan** tab, tap **Copy plan for Pulse**.
 3. In Pulse, open **Train → Coach → Paste and import**. Today and Train now follow the plan, and Today shows a nutrition card. Water and calorie goals come from the plan.
-4. For a review, tap **Copy my data for the coach** in Pulse, paste it into Pulse Coach under **Instructions → Data from Pulse**, and ask the coach how it's going.
+4. **Check in as you train.** Once a week (Today reminds you), or whenever something changes, tap **Copy my data and open coach**. In Pulse Coach, open **Check-in**, tap **Paste**, add how it's going, and tap **Review and update my plan**. The coach compares what was planned with what you did and with your recovery. It then rewrites the rest of the plan (weights, volume, easier days, nutrition) and explains what changed. Copy the updated plan and **Paste and import** it in Pulse.
+5. Between check-ins, Pulse adapts each day on its own: on a low-readiness day it drops a set and shows your coach's rules for days like that.
 
 Files: `src/lib/coachplan.js` reads the plan and builds the data summary; `src/app/coach.js` is the Coach screen.

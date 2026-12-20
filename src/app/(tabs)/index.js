@@ -1,9 +1,11 @@
 // TODAY: readiness, today's numbers, today's session and daily habits.
-import { Pressable, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { useData } from '../../lib/store';
 import { readiness, baseline } from '../../lib/coach';
-import { sessionFor, todaysNutrition } from '../../lib/coachplan';
+import { COACH_URL, checkinDue, coachExport, sessionFor, todaysNutrition } from '../../lib/coachplan';
+import { copy } from '../../lib/clipboard';
 import { today } from '../../lib/dates';
 import { Bar, Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
 import { Icon, Ring } from '../../components/graphics';
@@ -22,6 +24,26 @@ function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
       <Text style={{ color: C.mute, fontSize: 13 }}>{label}</Text>
       <Text style={{ fontSize: 26, fontWeight: '800', color: C.ink }}>{v ?? '–'}<Text style={{ fontSize: 14, color: C.mute }}>{v != null ? ' ' + unit : ''}</Text></Text>
       <Text style={{ fontSize: 13, fontWeight: '600' }}>{delta}</Text>
+    </View>
+  );
+}
+
+// A reminder to send your training to the coach so it can update the plan.
+function CheckinCard({ why }) {
+  const { metrics, workouts, data } = useData();
+  const [done, setDone] = useState(null);
+  const send = async () => {
+    try { await copy(coachExport(metrics, workouts, data.coachPlan)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    catch { router.push('/coach'); }
+  };
+  return (
+    <View style={{ backgroundColor: C.card, borderRadius: 18, padding: 16, marginTop: 12, borderLeftWidth: 5, borderLeftColor: C.coral }}>
+      <Text style={{ fontWeight: '800', fontSize: 17, color: C.ink }}>Time to check in with your coach</Text>
+      <Small style={{ marginTop: 4 }}>{why}</Small>
+      <Row style={{ marginTop: 12 }}>
+        <Button title="Copy my data and open coach" onPress={send} />
+      </Row>
+      {done && <Text style={{ color: C.go, marginTop: 8, fontSize: 14 }}>{done}</Text>}
     </View>
   );
 }
@@ -60,6 +82,9 @@ export default function Today() {
   const { metrics, workouts, data, creds, sync, addWater } = useData();
   const k = today(), r = readiness(metrics, k), m = metrics[k] || {};
   const sess = sessionFor(data, k);
+  const due = checkinDue(data.coachPlan, k);
+  // On a less-than-great day, show the coach's own rules for adjusting.
+  const rules = sess.coach && sess.t && r && r.lvl !== 'go' ? data.coachPlan.rules : [];
   const food = sess.coach ? todaysNutrition(data.coachPlan, k) : null;
   // Goals come from your coach's plan when you have one. A glass is 250 ml.
   const waterGoal = food?.water ? Math.round(food.water * 4) : 8;
@@ -91,9 +116,17 @@ export default function Today() {
         <Tile label={m.bbEst ? 'Energy (estimate)' : m.bb != null ? 'Body battery' : 'Energy'} v={m.bb} unit="/100" base={baseline(metrics, 'bb', k)} higherGood />
       </View>
 
+      {due && <CheckinCard why={due} />}
+
       <H2>Today’s session</H2>
       <WorkoutCard id={sess.id} t={sess.t} r={r} k={k} workouts={workouts}
         note={coachNote(sess)} />
+      {rules.length > 0 && (
+        <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 10 }}>
+          <Text style={{ fontWeight: '700', color: C[r.lvl] }}>Your coach’s rules for a day like today</Text>
+          {rules.map((x, i) => <Small key={i} style={{ marginTop: 4 }}>• {x}</Small>)}
+        </View>
+      )}
       {!data.coachPlan && (
         <Pressable onPress={() => router.push('/coach')} style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 10 }}>
           <Small>Want a plan built around your goals? Open Coach to get one from Pulse Coach.</Small>
