@@ -1,12 +1,12 @@
-// LOG: everything you've done, from the app and from intervals.icu.
+// HISTORY: everything you've done, from the app and from intervals.icu.
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { useData } from '../../lib/store';
-import { summary } from '../../lib/coach';
-import { fmtDay } from '../../lib/dates';
-import { Button, C, H3, Row, Screen, Small } from '../../components/ui';
+import { useData } from '../lib/store';
+import { summary } from '../lib/coach';
+import { fmtDay } from '../lib/dates';
+import { Button, C, H3, Row, Screen, Small } from '../components/ui';
 
-export default function Log() {
+export default function History() {
   const { workouts, deleteWorkout } = useData();
 
   const remove = w => {
@@ -15,7 +15,7 @@ export default function Log() {
   };
 
   return (
-    <Screen title="Log">
+    <Screen title="History">
       <Row style={{ marginTop: 6, marginBottom: 12 }}>
         <Small style={{ flex: 1 }}>{workouts.length} activities</Small>
         <Button title="+ Log activity" onPress={() => router.push('/log-activity')} />

@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router';
 import { Icon } from '../../components/graphics';
 import { C } from '../../components/ui';
 
-const TABS = [['index', 'Today', 'today'], ['train', 'Train', 'train'], ['log', 'Log', 'log'], ['progress', 'Progress', 'progress'], ['health', 'Health', 'health'], ['coach', 'Coach', 'coach']];
+const TABS = [['index', 'Today', 'today'], ['train', 'Train', 'train'], ['food', 'Food', 'food'], ['progress', 'Progress', 'progress'], ['health', 'Health', 'health'], ['coach', 'Coach', 'coach']];
 
 export default function TabLayout() {
   return (

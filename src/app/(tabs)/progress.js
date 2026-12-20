@@ -1,8 +1,10 @@
-// PROGRESS: consistency, body weight, lifting volume, records, fitness and fatigue.
+// PROGRESS: weekly report, consistency, body weight, lifting volume, records, fitness and fatigue.
 import { Text, View } from 'react-native';
 import { useData } from '../../lib/store';
 import { addDays, dow, fmtDay, key } from '../../lib/dates';
-import { C, Card, H2, Row, Screen, Small } from '../../components/ui';
+import { router } from 'expo-router';
+import { Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
+import { WeeklyReport } from '../../components/WeeklyReport';
 import { Chart } from '../../components/graphics';
 
 const series = (metrics, field, days) => Array.from({ length: days }, (_, i) => { const k = key(addDays(new Date(), i - days + 1)); return { k, v: metrics[k]?.[field] ?? null }; });
@@ -30,7 +32,12 @@ export default function Progress() {
 
   return (
     <Screen title="Progress">
-      <Row style={{ marginTop: 8, flexWrap: 'nowrap', alignItems: 'stretch' }}>
+      <H2 style={{ marginTop: 8 }}>Weekly report</H2>
+      <WeeklyReport />
+      <Button kind="ghost" title="Workout history" style={{ marginTop: 10 }} onPress={() => router.push('/history')} />
+
+      <H2>Consistency</H2>
+      <Row style={{ flexWrap: 'nowrap', alignItems: 'stretch' }}>
         <Stat v={streak} label="weeks in a row with 3+ sessions" />
         <Stat v={workouts.filter(w => w.date >= k30).length} label="sessions in 30 days" />
         <Stat v={weeks[5].n} label="sessions this week" />

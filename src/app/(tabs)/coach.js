@@ -36,7 +36,7 @@ export default function Coach() {
     setMsg({ at: 'import', ok: false, text: 'Couldn’t read the clipboard. Long-press the box below, tap Paste, then tap Import.' });
   };
   const copyData = async () => {
-    const t = coachExport(metrics, workouts, plan);
+    const t = coachExport(metrics, workouts, plan, 28, data.food);
     try { await copy(t); setShown(null); setMsg({ at: 'copy', ok: true, text: 'Copied your last 4 weeks. In Pulse Coach, open Check-in, tap Paste, add how it’s going, then tap “Review and update my plan”.' }); }
     catch { setShown(t); setMsg({ at: 'copy', ok: false, text: 'Copying isn’t allowed here. Select the text below and copy it yourself.' }); }
   };
@@ -86,7 +86,7 @@ export default function Coach() {
 
       <H2>Check in</H2>
       <Card>
-        <Small>Once a week, or when something changes, send your training to the coach so it can update the plan. Copies your last 4 weeks (readiness, HRV, resting HR, sleep, energy, weight, steps, and every session with sets and load) so the coach can review how it’s going.</Small>
+        <Small>Once a week, or when something changes, send your training to the coach so it can update the plan. Copies your last 4 weeks (readiness, HRV, resting HR, sleep, energy, weight, steps, food logged, and every session with sets and load) so the coach can review how it’s going.</Small>
         <Button title="Copy my data for the coach" style={{ marginTop: 12 }} onPress={copyData} />
         <Note msg={msg} at="copy" />
         <Small style={{ marginTop: 10 }}>Then: Pulse Coach → Check-in → Paste → Review and update my plan → Copy updated plan → back here → Paste and import.</Small>

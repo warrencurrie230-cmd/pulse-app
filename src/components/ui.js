@@ -41,7 +41,7 @@ export function Field({ label, style, ...props }) {
   return (
     <View style={[{ flex: 1, minWidth: 140 }, style]}>
       <Text style={s.label}>{label}</Text>
-      <TextInput placeholderTextColor="#a59ca8" style={s.input} {...props} />
+      <TextInput placeholderTextColor="#a59ca8" style={s.input} accessibilityLabel={label} {...props} />
     </View>
   );
 }

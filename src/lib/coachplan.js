@@ -45,9 +45,29 @@ export function readPlan(text) {
     },
     rules: (Array.isArray(p.rules) ? p.rules : []).map(String),
     review: String(p.review || ''),
+    mealPlan: readMeals(p.mealPlan),
     version: Math.max(1, Math.round(num(p.version) ?? 1)),
     updated: num(p.updated) ?? num(p.created) ?? Date.now(),
     imported: Date.now(),
+  };
+}
+
+// The coach's meal plan, if the plan came with one.
+const SLOT_NAMES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+function readMeals(m) {
+  if (!m || !Array.isArray(m.days)) return null;
+  const days = m.days.filter(d => d && DATE.test(d.date)).map(d => ({
+    date: d.date,
+    meals: (Array.isArray(d.meals) ? d.meals : []).filter(x => x && x.name).map(x => ({
+      slot: SLOT_NAMES.includes(x.slot) ? x.slot : 'Snack', name: String(x.name),
+      kcal: num(x.kcal), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat),
+      ingredients: (Array.isArray(x.ingredients) ? x.ingredients : []).map(String), method: String(x.method || ''),
+    })),
+  })).sort((a, b) => a.date.localeCompare(b.date));
+  if (!days.length) return null;
+  return {
+    days, tips: String(m.tips || ''),
+    shopping: (Array.isArray(m.shopping) ? m.shopping : []).filter(g => g && Array.isArray(g.items)).map(g => ({ group: String(g.group || 'Other'), items: g.items.map(String) })),
   };
 }
 
@@ -79,13 +99,22 @@ export function todaysNutrition(plan, date) {
 }
 
 // A compact summary of the last 4 weeks to paste into Pulse Coach for a review.
-export function coachExport(metrics, workouts, plan, days = 28) {
+export function coachExport(metrics, workouts, plan, days = 28, food = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));
+  }
+  const fed = Object.keys(food).filter(d => d >= from && food[d]?.length).sort();
+  if (fed.length) {
+    lines.push('', 'Food logged: date, kcal, protein g, carbs g, fat g');
+    for (const d of fed) {
+      const t = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+      for (const e of food[d]) for (const f of Object.keys(t)) t[f] += +e[f] || 0;
+      lines.push([d, ...Object.values(t).map(Math.round)].join(','));
+    }
   }
   lines.push('', 'Sessions done:');
   const recent = workouts.filter(w => w.date >= from).sort((a, b) => a.date.localeCompare(b.date));

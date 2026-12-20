@@ -1,0 +1,74 @@
+// The weekly training report: what you did, how you recovered, and how you ate, for one week (Mon–Sun).
+import { addDays, dow, key } from './dates';
+import { loadByDay, readiness } from './coach';
+import { targets, totals } from './nutrition';
+
+const avg = xs => { const v = xs.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const r1 = x => (x == null ? null : Math.round(x * 10) / 10);
+
+function weekDays(offset) {
+  const now = new Date(), mon = addDays(now, -dow(now) + 7 * offset);
+  return Array.from({ length: 7 }, (_, i) => key(addDays(mon, i)));
+}
+
+function recovery(metrics, days) {
+  const v = f => avg(days.map(d => metrics[d]?.[f]));
+  return { hrv: v('hrv'), rhr: v('rhr'), sleep: v('sleep'), energy: v('bb'), ready: avg(days.map(d => readiness(metrics, d)?.score)) };
+}
+
+// offset 0 = this week, -1 = last week, and so on.
+export function weekReport({ metrics, workouts, plan, food = {} }, offset = 0) {
+  const days = weekDays(offset), prev = weekDays(offset - 1), t = key(new Date());
+  const from = days[0], to = days[6];
+  const list = workouts.filter(w => w.date >= from && w.date <= to);
+  const loads = loadByDay(workouts);
+
+  // Training
+  const byType = {};
+  for (const w of list) byType[w.type] = (byType[w.type] || 0) + 1;
+  const volume = list.reduce((s, w) => s + (w.sets || []).reduce((a, x) => a + (+x.w || 0) * (+x.r || 0), 0), 0);
+  const pr = {}; // exercise -> heaviest new best this week
+  const best = {};
+  for (const w of workouts) if (w.date < from) for (const x of w.sets || []) best[x.ex] = Math.max(best[x.ex] || 0, +x.w || 0);
+  for (const w of [...list].sort((a, b) => a.date.localeCompare(b.date))) for (const x of w.sets || []) {
+    if (+x.w > 0 && best[x.ex] != null && +x.w > best[x.ex]) pr[x.ex] = +x.w;
+    if (+x.w > (best[x.ex] || 0)) best[x.ex] = +x.w;
+  }
+  const prs = Object.entries(pr).map(([e, w]) => `${e} ${w} kg`);
+  const planned = plan ? plan.days.filter(d => d.date >= from && d.date <= to && d.date <= t && d.type !== 'rest') : [];
+  const hit = planned.filter(d => list.some(w => w.date === d.date)).length;
+
+  // Recovery, compared with the week before
+  const rec = recovery(metrics, days), before = recovery(metrics, prev);
+
+  // Body weight: last reading this week vs last reading before it
+  const wNow = [...days].reverse().map(d => metrics[d]?.weight).find(x => x != null);
+  const wPrev = Object.keys(metrics).filter(d => d < from && metrics[d].weight != null).sort().pop();
+
+  // Food
+  // Today isn't counted until it's over, so a half-eaten day doesn't skew the averages.
+  const fed = days.filter(d => d < t && food[d]?.length);
+  const eat = fed.map(d => ({ ...totals(food[d]), tg: targets(plan, d) }));
+  const kcal = avg(eat.map(e => e.kcal)), protein = avg(eat.map(e => e.protein));
+  const kcalTarget = avg(eat.map(e => e.tg.kcal)), proteinTarget = avg(eat.map(e => e.tg.protein));
+  const lowProtein = eat.filter(e => e.protein < e.tg.protein * 0.9).length;
+
+  // Plain-English highlights
+  const notes = [];
+  if (planned.length) notes.push(`${hit} of ${planned.length} planned sessions done${hit === planned.length ? '. Spot on.' : '.'}`);
+  if (prs.length) notes.push(`New best${prs.length > 1 ? 's' : ''}: ${prs.slice(0, 4).join(', ')}.`);
+  if (rec.hrv != null && before.hrv != null && Math.abs(rec.hrv - before.hrv) >= 3) notes.push(`HRV ${rec.hrv > before.hrv ? 'up' : 'down'} ${Math.round(Math.abs(rec.hrv - before.hrv))} ms on the week before${rec.hrv > before.hrv ? ': recovering well.' : ': watch your sleep and stress.'}`);
+  if (rec.sleep != null && rec.sleep < 7) notes.push(`Sleep averaged ${r1(rec.sleep)} h. Aim for 7–9 h to recover and keep hunger in check.`);
+  if (fed.length && lowProtein) notes.push(`Protein under target on ${lowProtein} of ${fed.length} logged days.`);
+  if (fed.length && kcal != null && kcalTarget && Math.abs(kcal - kcalTarget) > kcalTarget * 0.1) notes.push(`Calories averaged ${Math.round(kcal)}, ${kcal > kcalTarget ? 'above' : 'below'} your ${Math.round(kcalTarget)} target.`);
+  if (wNow != null && wPrev) { const dw = r1(wNow - metrics[wPrev].weight); notes.push(`Weight ${r1(wNow)} kg (${dw === 0 ? 'no change' : `${dw > 0 ? '+' : ''}${dw} kg`} on the week before).`); }
+  if (!list.length && offset <= 0) notes.push(offset === 0 ? 'No sessions yet this week.' : 'No sessions this week.');
+
+  return {
+    from, to, sessions: list.length, daysTrained: new Set(list.map(w => w.date)).size, minutes: Math.round(list.reduce((s, w) => s + (+w.min || 0), 0)),
+    load: Math.round(days.reduce((s, d) => s + (loads[d] || 0), 0)), volume: Math.round(volume), byType, prs, planned: planned.length, hit,
+    rec, before, weight: wNow ?? null,
+    food: { days: fed.length, kcal: kcal && Math.round(kcal), protein: protein && Math.round(protein), kcalTarget: kcalTarget && Math.round(kcalTarget), proteinTarget: proteinTarget && Math.round(proteinTarget) },
+    notes,
+  };
+}

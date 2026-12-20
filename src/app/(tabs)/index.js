@@ -33,7 +33,7 @@ function CheckinCard({ why }) {
   const { metrics, workouts, data } = useData();
   const [done, setDone] = useState(null);
   const send = async () => {
-    try { await copy(coachExport(metrics, workouts, data.coachPlan)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    try { await copy(coachExport(metrics, workouts, data.coachPlan, 28, data.food)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { router.push('/coach'); }
   };
   return (
@@ -73,6 +73,7 @@ function Nutrition({ f }) {
         ))}
         {f.avoid.length > 0 && <Text style={{ color: C.low, fontSize: 14, marginTop: 10 }}>Avoid: {f.avoid.join(', ')}</Text>}
         {f.notes ? <Small style={{ marginTop: 8 }}>{f.notes}</Small> : null}
+        <Button kind="ghost" title="Log food" style={{ marginTop: 12, alignSelf: 'flex-start' }} onPress={() => router.push('/food')} />
       </Card>
     </>
   );
@@ -88,7 +89,9 @@ export default function Today() {
   const food = sess.coach ? todaysNutrition(data.coachPlan, k) : null;
   // Goals come from your coach's plan when you have one. A glass is 250 ml.
   const waterGoal = food?.water ? Math.round(food.water * 4) : 8;
-  const habits = [['Water', m.water || 0, waterGoal, 'glasses'], ['Steps', m.steps || 0, 10000, ''], ['Calories', m.kcal || 0, food?.kcal || 2400, 'kcal']];
+  // Calories come from the Food tab when you've logged food today.
+  const eaten = (data.food[k] || []).reduce((a, e) => a + (+e.kcal || 0), 0);
+  const habits = [['Water', m.water || 0, waterGoal, 'glasses'], ['Steps', m.steps || 0, 10000, ''], ['Calories', Math.round(eaten || m.kcal || 0), food?.kcal || 2400, 'kcal']];
 
   return (
     <Screen title="Today" right={

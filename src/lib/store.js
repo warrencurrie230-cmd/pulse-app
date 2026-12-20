@@ -24,7 +24,7 @@ const secure = Platform.OS === 'web'
   ? { get: k => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v), del: k => AsyncStorage.removeItem(k) }
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, lastSync: null };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null };
 const Ctx = createContext(null);
 
 export function DataProvider({ children }) {
@@ -102,6 +102,13 @@ export function DataProvider({ children }) {
       setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
       // Reads the pasted plan; throws an Error with a readable message if it isn't one.
       importPlan: text => { const p = readPlan(text); update(d => ({ coachPlan: p, settings: { ...d.settings, plan: 'coach' } })); return p; },
+      // Food log: entries by date, plus foods you've saved for quick adding.
+      addFood: (dt, e) => update(d => ({ food: { ...d.food, [dt]: [...(d.food[dt] || []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: Date.now(), ...e }] } })),
+      deleteFood: (dt, id) => update(d => ({ food: { ...d.food, [dt]: (d.food[dt] || []).filter(e => e.id !== id) } })),
+      saveMyFood: f => update(d => ({ myFoods: [f, ...d.myFoods.filter(x => x.name.toLowerCase() !== f.name.toLowerCase())].slice(0, 60) })),
+      deleteMyFood: name => update(d => ({ myFoods: d.myFoods.filter(x => x.name !== name) })),
+      toggleShop: item => update(d => ({ shop: { ...d.shop, [item]: !d.shop[item] } })),
+      clearShop: () => update(() => ({ shop: {} })),
       removePlan: () => update(d => ({ coachPlan: null, settings: { ...d.settings, plan: d.settings.plan === 'coach' ? 'hybrid' : d.settings.plan } })),
       connect: async c => { await secure.set(CREDS_KEY, JSON.stringify(c)); setCreds(c); return runSync(c); },
       disconnect: async () => { await secure.del(CREDS_KEY); setCreds(null); update(() => ({ synced: {}, activities: [], lastSync: null })); },
