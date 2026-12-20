@@ -3,11 +3,11 @@ import { Pressable, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { useData } from '../../lib/store';
 import { readiness, baseline } from '../../lib/coach';
-import { PLANS } from '../../lib/library';
-import { today, dow } from '../../lib/dates';
+import { sessionFor, todaysNutrition } from '../../lib/coachplan';
+import { today } from '../../lib/dates';
 import { Bar, Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
 import { Icon, Ring } from '../../components/graphics';
-import { WorkoutCard } from '../../components/WorkoutCard';
+import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 
 function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
   let delta = <Text style={{ color: C.mute }}>—</Text>;
@@ -26,11 +26,44 @@ function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
   );
 }
 
+// Today's eating targets from the coach's plan.
+function Nutrition({ f }) {
+  const macros = [['kcal', f.kcal, ''], ['Protein', f.protein, 'g'], ['Carbs', f.carbs, 'g'], ['Fat', f.fat, 'g']];
+  return (
+    <>
+      <H2>Nutrition</H2>
+      <Card>
+        <Small>{f.training ? 'Training day targets' : 'Rest day targets'}</Small>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+          {macros.map(([l, v, u]) => (
+            <View key={l} style={{ flex: 1, backgroundColor: C.bg, borderRadius: 14, paddingVertical: 8, alignItems: 'center' }}>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }}>{v ?? '–'}{v != null && u ? <Text style={{ fontSize: 13 }}>{u}</Text> : null}</Text>
+              <Text style={{ fontSize: 12, color: C.mute }}>{l}</Text>
+            </View>
+          ))}
+        </View>
+        {f.water ? <Small style={{ marginTop: 10 }}>Water: about {f.water} litres</Small> : null}
+        {f.meals.map(m => (
+          <View key={m.name} style={{ marginTop: 10 }}>
+            <Text style={{ fontWeight: '700', color: C.ink }}>{m.name}</Text>
+            {m.ideas.slice(0, 3).map((i, n) => <Small key={n}>• {i}</Small>)}
+          </View>
+        ))}
+        {f.avoid.length > 0 && <Text style={{ color: C.low, fontSize: 14, marginTop: 10 }}>Avoid: {f.avoid.join(', ')}</Text>}
+        {f.notes ? <Small style={{ marginTop: 8 }}>{f.notes}</Small> : null}
+      </Card>
+    </>
+  );
+}
+
 export default function Today() {
   const { metrics, workouts, data, creds, sync, addWater } = useData();
   const k = today(), r = readiness(metrics, k), m = metrics[k] || {};
-  const plan = PLANS[data.settings.plan] || PLANS.hybrid;
-  const habits = [['Water', m.water || 0, 8, 'glasses'], ['Steps', m.steps || 0, 10000, ''], ['Calories', m.kcal || 0, 2400, 'kcal']];
+  const sess = sessionFor(data, k);
+  const food = sess.coach ? todaysNutrition(data.coachPlan, k) : null;
+  // Goals come from your coach's plan when you have one. A glass is 250 ml.
+  const waterGoal = food?.water ? Math.round(food.water * 4) : 8;
+  const habits = [['Water', m.water || 0, waterGoal, 'glasses'], ['Steps', m.steps || 0, 10000, ''], ['Calories', m.kcal || 0, food?.kcal || 2400, 'kcal']];
 
   return (
     <Screen title="Today" right={
@@ -59,7 +92,15 @@ export default function Today() {
       </View>
 
       <H2>Today’s session</H2>
-      <WorkoutCard id={plan.week[dow(new Date())]} r={r} k={k} workouts={workouts} />
+      <WorkoutCard id={sess.id} t={sess.t} r={r} k={k} workouts={workouts}
+        note={coachNote(sess)} />
+      {!data.coachPlan && (
+        <Pressable onPress={() => router.push('/coach')} style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 10 }}>
+          <Small>Want a plan built around your goals? Open Coach to get one from Pulse Coach.</Small>
+        </Pressable>
+      )}
+
+      {food && <Nutrition f={food} />}
 
       <H2>Daily habits</H2>
       <Card>

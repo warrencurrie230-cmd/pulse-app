@@ -71,7 +71,9 @@ export function suggest(workouts, ex, sets, reps, w0) {
   const done = last.sets.filter(s => s.ex === ex);
   const lw = Math.max(...done.map(s => +s.w || 0));
   if (!lw) return { w: 0, why: 'Bodyweight' };
-  const hit = typeof reps === 'number' && done.length >= sets && done.every(s => +s.r >= reps);
+  // A rep range such as "6-8" counts as hit when you reach the top of it.
+  const goal = typeof reps === 'number' ? reps : /^\d+(\s*[-–]\s*\d+)?$/.test(String(reps).trim()) ? +String(reps).match(/\d+/g).pop() : null;
+  const hit = goal != null && done.length >= sets && done.every(s => +s.r >= goal);
   return hit ? { w: lw + 2.5, why: `+2.5 kg: you hit every rep last time (${lw} kg)` } : { w: lw, why: `Same as last time (${lw} kg)` };
 }
 

@@ -55,3 +55,15 @@ The Health tab shows how each day's number was worked out.
 | `src/components/` | Shared pieces: buttons, cards, charts, icons |
 
 Files in `src/app/` are screens: each file is one screen, and the folder layout sets the navigation.
+
+## Pulse Coach (AI training and nutrition plans)
+
+The coach is a separate page in Claude that uses your own Claude plan, so it costs nothing extra:
+https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt
+
+1. In Pulse Coach, fill in **Profile** and **Instructions**, then chat on the **Coach** tab. It asks questions, then you tap **Build my plan**.
+2. On the **Plan** tab, tap **Copy plan for Pulse**.
+3. In Pulse, open **Train → Coach → Paste and import**. Today and Train now follow the plan, and Today shows a nutrition card. Water and calorie goals come from the plan.
+4. For a review, tap **Copy my data for the coach** in Pulse, paste it into Pulse Coach under **Instructions → Data from Pulse**, and ask the coach how it's going.
+
+Files: `src/lib/coachplan.js` reads the plan and builds the data summary; `src/app/coach.js` is the Coach screen.

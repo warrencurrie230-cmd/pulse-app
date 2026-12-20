@@ -1,48 +1,65 @@
-// TRAIN: pick a plan, see the week, start any workout.
+// TRAIN: pick a plan (your coach's or a built-in one), see the week, start any workout.
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useData } from '../../lib/store';
 import { readiness } from '../../lib/coach';
+import { sessionFor } from '../../lib/coachplan';
 import { DAYS, LIB, PLANS } from '../../lib/library';
-import { addDays, dow, key, today } from '../../lib/dates';
+import { addDays, dow, fmtDay, key, today } from '../../lib/dates';
 import { Button, C, H2, H3, Screen, Small } from '../../components/ui';
-import { WorkoutCard } from '../../components/WorkoutCard';
+import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 
 const DOT = { strength: C.coral, cardio: C.go, mobility: C.mid };
+
+function Option({ on, title, desc, onPress }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: on }}
+      style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, marginBottom: 10, borderWidth: 2, borderColor: on ? C.coral : 'transparent' }}>
+      <H3>{title}</H3><Small style={{ marginTop: 4 }}>{desc}</Small>
+    </Pressable>
+  );
+}
 
 export default function Train() {
   const { data, metrics, workouts, setPlan } = useData();
   const td = dow(new Date());
   const [sel, setSel] = useState(td);
-  const plan = PLANS[data.settings.plan] || PLANS.hybrid;
+  const cp = data.coachPlan;
+  // This week's dates, Monday first, and what's planned on each.
+  const week = DAYS.map((_, i) => { const k = key(addDays(new Date(), i - td)); return { k, ...sessionFor(data, k) }; });
+  const day = week[sel];
 
   return (
     <Screen title="Train">
-      <H2 style={{ marginTop: 8 }}>Your plan</H2>
-      {Object.entries(PLANS).map(([k, p]) => (
-        <Pressable key={k} onPress={() => setPlan(k)} accessibilityRole="radio" accessibilityState={{ selected: k === data.settings.plan }}
-          style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, marginBottom: 10, borderWidth: 2, borderColor: k === data.settings.plan ? C.coral : 'transparent' }}>
-          <H3>{p.name}</H3><Small style={{ marginTop: 4 }}>{p.desc}</Small>
-        </Pressable>
-      ))}
+      <Pressable onPress={() => router.push('/coach')} style={{ backgroundColor: C.plum, borderRadius: 18, padding: 16, marginTop: 8 }}>
+        <Text style={{ color: '#fff', fontWeight: '800', fontSize: 17 }}>Coach</Text>
+        <Text style={{ color: '#fff', opacity: 0.85, marginTop: 4, fontSize: 14 }}>
+          {cp ? 'Import a new plan, or copy your data for a weekly review.' : 'Get a training and nutrition plan built around you.'}
+        </Text>
+      </Pressable>
+
+      <H2>Your plan</H2>
+      {cp && <Option on={data.settings.plan === 'coach'} title={`Coach: ${cp.name}`} desc={`${fmtDay(cp.start)} to ${fmtDay(cp.end)}. Built-in plan fills any days outside these dates.`} onPress={() => setPlan('coach')} />}
+      {Object.entries(PLANS).map(([k, p]) => <Option key={k} on={k === data.settings.plan} title={p.name} desc={p.desc} onPress={() => setPlan(k)} />)}
 
       <H2>This week</H2>
       <View style={{ flexDirection: 'row', gap: 5 }}>
-        {plan.week.map((w, i) => {
+        {week.map((w, i) => {
           const on = i === sel;
           return (
-            <Pressable key={i} onPress={() => setSel(i)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 14, backgroundColor: on ? C.plum : C.card, borderWidth: 2, borderColor: i === td ? C.ink : 'transparent' }}>
+            <Pressable key={i} onPress={() => setSel(i)} accessibilityLabel={`${DAYS[i]}: ${w.t ? w.t.name : 'Rest'}`}
+              style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 14, backgroundColor: on ? C.plum : C.card, borderWidth: 2, borderColor: i === td ? C.ink : 'transparent' }}>
               <Text style={{ fontWeight: '800', color: on ? '#fff' : C.ink }}>{DAYS[i]}</Text>
-              <Text numberOfLines={1} style={{ fontSize: 11, color: on ? '#fff' : C.mute }}>{w ? LIB[w].name.replace('Full body', 'FB').replace(' run', '') : 'Rest'}</Text>
-              <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: w ? DOT[LIB[w].type] : C.line }} />
+              <Text numberOfLines={1} style={{ fontSize: 11, color: on ? '#fff' : C.mute }}>{w.t ? w.t.name.replace('Full body', 'FB').replace(' run', '') : 'Rest'}</Text>
+              <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: w.t ? DOT[w.t.type] : C.line }} />
             </Pressable>
           );
         })}
       </View>
 
       <H2>{DAYS[sel]}{sel === td ? ' · today' : ''}</H2>
-      <WorkoutCard id={plan.week[sel]} r={sel === td ? readiness(metrics, today()) : null} k={key(addDays(new Date(), sel - td))} workouts={workouts} />
+      <WorkoutCard id={day.id} t={day.t} r={sel === td ? readiness(metrics, today()) : null} k={day.k} workouts={workouts} note={coachNote(day)} />
 
       <H2>Any workout</H2>
       {Object.entries(LIB).map(([k, t]) => (

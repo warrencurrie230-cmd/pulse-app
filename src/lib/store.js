@@ -12,6 +12,7 @@ import * as SecureStore from 'expo-secure-store';
 import { pull } from './intervals';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
+import { readPlan } from './coachplan';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -23,7 +24,7 @@ const secure = Platform.OS === 'web'
   ? { get: k => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v), del: k => AsyncStorage.removeItem(k) }
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, lastSync: null };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, lastSync: null };
 const Ctx = createContext(null);
 
 export function DataProvider({ children }) {
@@ -99,6 +100,9 @@ export function DataProvider({ children }) {
       saveWorkout: w => update(d => ({ workouts: [...d.workouts.filter(x => x.id !== w.id), w] })),
       deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),
       setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
+      // Reads the pasted plan; throws an Error with a readable message if it isn't one.
+      importPlan: text => { const p = readPlan(text); update(d => ({ coachPlan: p, settings: { ...d.settings, plan: 'coach' } })); return p; },
+      removePlan: () => update(d => ({ coachPlan: null, settings: { ...d.settings, plan: d.settings.plan === 'coach' ? 'hybrid' : d.settings.plan } })),
       connect: async c => { await secure.set(CREDS_KEY, JSON.stringify(c)); setCreds(c); return runSync(c); },
       disconnect: async () => { await secure.del(CREDS_KEY); setCreds(null); update(() => ({ synced: {}, activities: [], lastSync: null })); },
       runSync: () => runSync(),
