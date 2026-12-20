@@ -1,0 +1,57 @@
+// HEALTH: trends for HRV, body battery, sleep and resting heart rate.
+import { useData } from '../../lib/store';
+import { addDays, key, today } from '../../lib/dates';
+import { Text, View } from 'react-native';
+import { Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
+import { Chart } from '../../components/graphics';
+import { router } from 'expo-router';
+
+const series = (metrics, field, days) => Array.from({ length: days }, (_, i) => { const k = key(addDays(new Date(), i - days + 1)); return { k, v: metrics[k]?.[field] ?? null }; });
+
+export default function Health() {
+  const { metrics, creds, sync, runSync, data } = useData();
+  const hrv = series(metrics, 'hrv', 28), vals = hrv.map(d => d.v).filter(v => v != null);
+  const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  const sd = mean == null ? 0 : Math.sqrt(vals.reduce((a, v) => a + (v - mean) ** 2, 0) / vals.length);
+  const hasBB = series(metrics, 'bb', 28).some(d => d.v != null);
+  const m = metrics[today()] || {}, est = m.bbEst;
+
+  return (
+    <Screen title="Health">
+      <Row style={{ marginTop: 6 }}>
+        <Small style={{ flex: 1 }}>
+          {creds ? (data.lastSync ? `Synced from intervals.icu ${new Date(data.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Not synced yet') : 'Connect intervals.icu in Settings to sync.'}
+        </Small>
+        {creds ? <Button title={sync.busy ? 'Syncing…' : 'Sync now'} disabled={sync.busy} onPress={runSync} /> : <Button title="Check in" onPress={() => router.push('/checkin')} />}
+      </Row>
+      {sync.error && <Small style={{ color: C.low, marginTop: 6 }}>{sync.error}</Small>}
+
+      <H2>Heart rate variability</H2>
+      <Card>
+        <Chart data={hrv} color={C.plum} unit=" ms" band={mean ? [mean - sd, mean + sd] : null} />
+        <Small style={{ marginTop: 6 }}>Above your normal range usually means you’re well recovered. A few low days in a row is a sign to back off.</Small>
+      </Card>
+
+      <H2>Energy</H2>
+      <Card>
+        <Chart data={series(metrics, 'bb', 28)} />
+        {est ? (
+          <View style={{ marginTop: 10 }}>
+            <Text style={{ fontWeight: '600', color: C.ink }}>How today’s {m.bb} was worked out</Text>
+            {[['Sleep score', est.sleep], ['HRV vs your normal', est.hrv], ['Resting HR vs your normal', est.rhr], ['Yesterday’s training', est.load]].map(([l, v], i) => (
+              <Row key={l} style={{ justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+                <Small>{l}</Small><Text style={{ fontWeight: '600', color: i === 0 ? C.ink : v > 0 ? C.go : v < 0 ? C.low : C.mute }}>{i === 0 ? v : (v > 0 ? '+' : '') + v}</Text>
+              </Row>))}
+            <Small style={{ marginTop: 6 }}>An estimate of your energy reserve this morning, calculated by the app. Garmin’s body battery uses its own formula, so the numbers won’t match exactly.</Small>
+          </View>
+        ) : <Small style={{ marginTop: 6 }}>{hasBB ? 'Your energy reserve out of 100 when you wake up.' : 'Appears once you have sleep data.'}</Small>}
+      </Card>
+
+      <H2>Sleep</H2>
+      <Card><Chart data={series(metrics, 'sleep', 14)} color={C.plum} unit=" h" bars /><Small style={{ marginTop: 6 }}>Aim for 7–9 hours. Sleep has the biggest effect on readiness.</Small></Card>
+
+      <H2>Resting heart rate</H2>
+      <Card><Chart data={series(metrics, 'rhr', 28)} unit=" bpm" /><Small style={{ marginTop: 6 }}>A resting heart rate that creeps up over several days can mean fatigue or illness.</Small></Card>
+    </Screen>
+  );
+}

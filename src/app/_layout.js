@@ -1,0 +1,21 @@
+// The root of the app: loads your data, then shows the tabs.
+// Check-in, settings and workouts open on top of the tabs as separate screens.
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { DataProvider } from '../lib/store';
+import { C } from '../components/ui';
+
+export default function RootLayout() {
+  return (
+    <DataProvider>
+      <StatusBar style="dark" />
+      <Stack screenOptions={{ headerTintColor: C.ink, contentStyle: { backgroundColor: C.bg } }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="checkin" options={{ title: 'Morning check-in', presentation: 'modal' }} />
+        <Stack.Screen name="log-activity" options={{ title: 'Log an activity', presentation: 'modal' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="workout/[id]" options={{ title: 'Workout', gestureEnabled: false }} />
+      </Stack>
+    </DataProvider>
+  );
+}

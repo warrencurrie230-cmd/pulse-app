@@ -1,0 +1,116 @@
+// All of the app's data lives here, shared by every screen through React "context".
+//
+// - manual:     check-ins you type in, by date
+// - synced:     wellness rows from intervals.icu, by date
+// - workouts:   workouts you log in the app
+// - activities: activities from intervals.icu
+// What you type in always wins over a synced value for the same day.
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { pull } from './intervals';
+import { key, addDays } from './dates';
+import { energy, loadByDay } from './coach';
+
+const DATA_KEY = 'pulse:data:v1';
+const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
+const SYNC_DAYS = 56;
+
+// The API key goes in the phone's secure storage (Keychain / Keystore).
+// The web version is only for testing; it has no secure storage.
+const secure = Platform.OS === 'web'
+  ? { get: k => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v), del: k => AsyncStorage.removeItem(k) }
+  : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
+
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, lastSync: null };
+const Ctx = createContext(null);
+
+export function DataProvider({ children }) {
+  const [data, setData] = useState(EMPTY);
+  const [creds, setCreds] = useState(null); // { athleteId, apiKey }
+  const [ready, setReady] = useState(false);
+  const [sync, setSync] = useState({ busy: false, error: null });
+  const loaded = useRef(false);
+
+  // Save whenever the data changes (after the first load).
+  useEffect(() => {
+    if (loaded.current) AsyncStorage.setItem(DATA_KEY, JSON.stringify(data)).catch(() => {});
+  }, [data]);
+
+  const update = useCallback(fn => setData(d => ({ ...d, ...fn(d) })), []);
+
+  const runSync = useCallback(async (c = creds) => {
+    if (!c) return { ok: false, error: 'Connect intervals.icu in Settings first.' };
+    setSync({ busy: true, error: null });
+    try {
+      const now = new Date();
+      const res = await pull(c, key(addDays(now, -SYNC_DAYS)), key(now));
+      update(d => ({ synced: { ...d.synced, ...res.metrics }, activities: mergeActivities(d.activities, res.activities), lastSync: Date.now() }));
+      setSync({ busy: false, error: null });
+      return { ok: true, days: Object.keys(res.metrics).length, activities: res.activities.length };
+    } catch (e) {
+      const error = e?.message || 'Sync failed.';
+      setSync({ busy: false, error });
+      return { ok: false, error };
+    }
+  }, [creds, update]);
+
+  // When the app opens: load saved data, then sync if the last sync was over 30 minutes ago.
+  useEffect(() => {
+    (async () => {
+      let saved = null, c = null;
+      try {
+        const raw = await AsyncStorage.getItem(DATA_KEY);
+        if (raw) { saved = { ...EMPTY, ...JSON.parse(raw) }; setData(saved); }
+        const rawCreds = await secure.get(CREDS_KEY);
+        if (rawCreds) { c = JSON.parse(rawCreds); setCreds(c); }
+      } catch { /* start empty */ }
+      loaded.current = true;
+      setReady(true);
+      if (c && (!saved?.lastSync || Date.now() - saved.lastSync > 30 * 60 * 1000)) runSync(c);
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- run once on open
+
+  const value = useMemo(() => {
+    const metrics = {};
+    for (const [d, m] of Object.entries(data.synced)) metrics[d] = { ...m };
+    for (const [d, m] of Object.entries(data.manual)) {
+      metrics[d] = { ...(metrics[d] || { date: d }) };
+      for (const [f, v] of Object.entries(m)) if (v != null) metrics[d][f] = v;
+    }
+    const all = [...data.workouts, ...data.activities].sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+    // Energy estimate for each day, unless you typed in a body battery from your Garmin app.
+    const loads = loadByDay(all);
+    for (const d of Object.keys(metrics)) {
+      if (metrics[d].bb != null) continue;
+      const e = energy(metrics, loads, d);
+      if (e) { metrics[d].bb = e.score; metrics[d].bbEst = e.parts; }
+    }
+    return {
+      ready, metrics, workouts: all, data, creds, sync,
+      manualFor: d => data.manual[d] || {},
+      saveCheckin: m => update(d => ({ manual: { ...d.manual, [m.date]: m } })),
+      addWater: dt => update(d => {
+        const cur = d.manual[dt] || { date: dt };
+        const base = cur.water ?? metrics[dt]?.water ?? 0;
+        return { manual: { ...d.manual, [dt]: { ...cur, date: dt, water: base + 1 } } };
+      }),
+      saveWorkout: w => update(d => ({ workouts: [...d.workouts.filter(x => x.id !== w.id), w] })),
+      deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),
+      setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
+      connect: async c => { await secure.set(CREDS_KEY, JSON.stringify(c)); setCreds(c); return runSync(c); },
+      disconnect: async () => { await secure.del(CREDS_KEY); setCreds(null); update(() => ({ synced: {}, activities: [], lastSync: null })); },
+      runSync: () => runSync(),
+    };
+  }, [data, creds, ready, sync, update, runSync]);
+
+  return createElement(Ctx.Provider, { value }, children);
+}
+
+function mergeActivities(old, fresh) {
+  const ids = new Set(fresh.map(a => a.id));
+  return [...old.filter(a => !ids.has(a.id)), ...fresh];
+}
+
+export const useData = () => useContext(Ctx);

@@ -1,0 +1,57 @@
+# Pulse: your fitness and health training app
+
+A personal training app for your phone. It reads your HRV, sleep, resting heart rate and activities from
+intervals.icu, gives you a daily readiness score, follows a weekly plan and tracks your lifts.
+
+## Run it on your phone (first time)
+
+1. **Install Node.js** on your computer: download the "LTS" version from https://nodejs.org and install it.
+2. **Install Expo Go** on your phone from the App Store or Google Play.
+3. **Unzip** this folder somewhere easy, like your Desktop.
+4. **Open a terminal in the folder.**
+   - Mac: open Terminal, type `cd ` (with a space), drag the folder into the window, press Enter.
+   - Windows: open the folder, click the address bar, type `cmd`, press Enter.
+5. Install the app's libraries (only needed once, takes a few minutes):
+   ```
+   npm install
+   ```
+6. Start the app:
+   ```
+   npx expo start
+   ```
+7. A QR code appears. **iPhone:** scan it with the Camera app. **Android:** scan it from inside Expo Go.
+   Your phone and computer must be on the same Wi-Fi. If it won't connect, stop with Ctrl+C and run
+   `npx expo start --tunnel` instead.
+
+When you change a file and save it, the app on your phone updates by itself.
+
+## Connect intervals.icu
+
+1. In intervals.icu: **Settings → Developer Settings**. Note your athlete ID (like `i123456`) and generate an API key.
+2. In the app: tap the **gear** on the Today screen, enter both, tap **Connect**.
+
+The key is stored only on your phone, in its secure storage. Never put it in the code or share it.
+To get Garmin data, link Garmin to intervals.icu (intervals.icu → Settings → Connections).
+
+intervals.icu doesn't send Garmin's body battery, so the app calculates an **Energy estimate** instead:
+your sleep score, adjusted for HRV and resting heart rate against your normal, minus yesterday's training load.
+The Health tab shows how each day's number was worked out.
+
+## Where things are
+
+| File | What it does |
+| --- | --- |
+| `src/app/(tabs)/index.js` | Today screen |
+| `src/app/(tabs)/train.js` | Plans and the weekly schedule |
+| `src/app/(tabs)/log.js` | Workout history |
+| `src/app/(tabs)/progress.js` | Charts, records, fitness and fatigue |
+| `src/app/(tabs)/health.js` | HRV, body battery, sleep, resting HR trends |
+| `src/app/settings.js` | intervals.icu connection |
+| `src/app/workout/[id].js` | The screen you use during a workout |
+| `src/lib/library.js` | **Your exercises and plans: a good first file to edit** |
+| `src/lib/coach.js` | Readiness score, energy estimate and weight suggestions |
+| `src/lib/intervals.js` | Talks to intervals.icu |
+| `src/lib/store.js` | Saves your data on the phone |
+| `src/components/` | Shared pieces: buttons, cards, charts, icons |
+
+Files in `src/app/` are screens: each file is one screen, and the folder layout sets the navigation.

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "pulse-app",
+    "name": "Pulse",
     "slug": "pulse-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -18,7 +18,21 @@
       }
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "name": "Pulse",
+      "shortName": "Pulse",
+      "themeColor": "#2b2135",
+      "backgroundColor": "#ffffff"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store"
+    ],
+    "scheme": "pulse",
+    "experiments": {
+      "baseUrl": "/pulse-app"
     }
   }
 }

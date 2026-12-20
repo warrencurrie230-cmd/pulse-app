@@ -1,0 +1,83 @@
+// Talks to the intervals.icu API.
+// intervals.icu uses "Basic" login: the username is the literal text API_KEY and the password is your key.
+// Docs: https://intervals.icu/api-docs.html
+
+const BASE = 'https://intervals.icu/api/v1';
+
+// Base64 for the login header (plain ASCII only, which API keys are).
+function b64(s) {
+  const t = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < s.length; i += 3) {
+    const [a, b, c] = [s.charCodeAt(i), s.charCodeAt(i + 1), s.charCodeAt(i + 2)];
+    out += t[a >> 2] + t[((a & 3) << 4) | (b >> 4 || 0)]
+      + (isNaN(b) ? '=' : t[((b & 15) << 2) | (c >> 6 || 0)])
+      + (isNaN(c) ? '=' : t[c & 63]);
+  }
+  return out;
+}
+
+async function get(path, { athleteId, apiKey }) {
+  const res = await fetch(`${BASE}/athlete/${encodeURIComponent(athleteId)}${path}`, {
+    headers: { Authorization: 'Basic ' + b64('API_KEY:' + apiKey), Accept: 'application/json' },
+  });
+  if (res.status === 401 || res.status === 403) throw new Error('intervals.icu did not accept the API key. Check it in intervals.icu → Settings → Developer Settings.');
+  if (res.status === 404) throw new Error('Athlete ID not found. It looks like i123456 and is shown under Developer Settings.');
+  if (!res.ok) throw new Error(`intervals.icu answered with an error (${res.status}). Try again later.`);
+  return res.json();
+}
+
+// Checks the login and returns the athlete's name.
+export async function testConnection(creds) {
+  const a = await get('', creds);
+  return a?.name || a?.firstname || 'your account';
+}
+
+const n = v => (v == null || v === '' || isNaN(+v) ? null : +v);
+const r1 = v => (v == null ? null : Math.round(v * 10) / 10);
+
+// One intervals.icu wellness row → the fields this app uses.
+// Fields intervals.icu doesn't send stay empty.
+export function mapWellness(row) {
+  return {
+    date: row.id,
+    hrv: n(row.hrv) ?? n(row.hrvSDNN),
+    rhr: n(row.restingHR),
+    sleep: row.sleepSecs ? r1(row.sleepSecs / 3600) : null,
+    sleepScore: n(row.sleepScore), // 0–100, from your watch
+    weight: n(row.weight),
+    steps: n(row.steps),
+    kcal: n(row.kcalConsumed),
+    ctl: r1(n(row.ctl)), // fitness
+    atl: r1(n(row.atl)), // fatigue
+  };
+}
+
+const TYPES = { WeightTraining: 'strength', Yoga: 'mobility', Pilates: 'mobility' };
+
+// One intervals.icu activity → a log entry.
+export function mapActivity(a) {
+  const secs = a.moving_time ?? a.elapsed_time;
+  return {
+    id: 'icu-' + a.id,
+    source: 'intervals',
+    date: String(a.start_date_local || '').slice(0, 10),
+    t: Date.parse(a.start_date_local) || 0,
+    name: a.name || a.type || 'Activity',
+    type: TYPES[a.type] || 'cardio',
+    min: secs ? Math.round(secs / 60) : null,
+    km: a.distance ? r1(a.distance / 1000) : null,
+    hr: n(a.average_heartrate) && Math.round(a.average_heartrate),
+    rpe: n(a.icu_rpe) ?? n(a.perceived_exertion),
+    load: n(a.icu_training_load),
+  };
+}
+
+// Pulls the last `days` days of wellness and activities.
+export async function pull(creds, oldest, newest) {
+  const q = `?oldest=${oldest}&newest=${newest}`;
+  const [wellness, activities] = await Promise.all([get('/wellness' + q, creds), get('/activities' + q, creds)]);
+  const metrics = {};
+  for (const row of wellness || []) if (row?.id) metrics[row.id] = mapWellness(row);
+  return { metrics, activities: (activities || []).filter(a => a?.id && a.start_date_local).map(mapActivity) };
+}
