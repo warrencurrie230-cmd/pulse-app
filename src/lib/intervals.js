@@ -21,7 +21,8 @@ async function get(path, { athleteId, apiKey }) {
   const res = await fetch(`${BASE}/athlete/${encodeURIComponent(athleteId)}${path}`, {
     headers: { Authorization: 'Basic ' + b64('API_KEY:' + apiKey), Accept: 'application/json' },
   });
-  if (res.status === 401 || res.status === 403) throw new Error('intervals.icu did not accept the API key. Check it in intervals.icu → Settings → Developer Settings.');
+  if (res.status === 401) throw new Error('intervals.icu did not accept the API key. Copy the key currently shown in intervals.icu → Settings → Developer Settings (regenerating makes a new one and the old one stops working).');
+  if (res.status === 403) throw new Error('The key works, but not for this athlete ID. Copy the athlete ID shown next to your key in Developer Settings.');
   if (res.status === 404) throw new Error('Athlete ID not found. It looks like i123456 and is shown under Developer Settings.');
   if (!res.ok) throw new Error(`intervals.icu answered with an error (${res.status}). Try again later.`);
   return res.json();
