@@ -1,8 +1,11 @@
 // PERFORMANCE: race readiness, fitness forecast, predicted race times, time in zones and your thresholds.
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useData } from '../lib/store';
 import { addDays, fmtDay, key, parse, today } from '../lib/dates';
+import { racePlan, racePlanRequest } from '../lib/raceplan';
+import { copy } from '../lib/clipboard';
+import { COACH_URL } from '../lib/coachplan';
 import { RACES, RACE_GROUPS, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
 import { FitnessChart, ZoneBar } from '../components/Performance';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
@@ -46,6 +49,43 @@ function RaceEditor({ race, onSave, onCancel }) {
         {onCancel && <Button kind="ghost" title="Cancel" onPress={onCancel} />}
       </Row>
     </Card>
+  );
+}
+
+function RacePlanCard({ race }) {
+  const { metrics, workouts, data } = useData();
+  const [open, setOpen] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const p = racePlan(race, metrics, workouts, data.athlete);
+  if (!p) return null;
+  const ask = async () => { try { await copy(racePlanRequest(race, p)); setMsg('Copied. Opening Pulse Coach: paste it into the Coach chat.'); setTimeout(() => Linking.openURL(COACH_URL), 900); } catch { setMsg('Couldn’t copy here.'); } };
+  return (
+    <>
+      <H2>Race-day plan</H2>
+      <Card>
+        {p.total && <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700', color: C.ink }}>Expected finish</Text><Text style={{ fontWeight: '800', color: C.ink, fontSize: 18 }}>{fmtTime(p.total)}</Text></Row>}
+        {p.tri && p.total && <Small style={{ fontSize: 13 }}>Includes transitions and a slower run off the bike.</Small>}
+        {p.legs.map(l => (
+          <View key={l.sport} style={{ marginTop: 12 }}>
+            <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700', color: C.ink }}>{l.sport} {l.km < 1 ? `${Math.round(l.km * 1000)} m` : `${Math.round(l.km * 10) / 10} km`}</Text>{l.time && <Text style={{ color: C.ink, fontWeight: '600' }}>{fmtTime(l.time)}</Text>}</Row>
+            {l.lines.map((x, i) => <Text key={i} style={{ color: C.ink, fontSize: 14, lineHeight: 20, marginTop: 2 }}>• {x}</Text>)}
+          </View>
+        ))}
+        {open && (<>
+          {[['Fuelling', p.fuel], ['Race week', p.week], ['Kit list', p.kit]].map(([t, list]) => (
+            <View key={t} style={{ marginTop: 12 }}>
+              <Text style={{ fontWeight: '700', color: C.ink }}>{t}</Text>
+              {list.map((x, i) => <Text key={i} style={{ color: C.ink, fontSize: 14, lineHeight: 20, marginTop: 2 }}>• {x}</Text>)}
+            </View>
+          ))}
+        </>)}
+        <Row style={{ marginTop: 12 }}>
+          <Button kind="ghost" title={open ? 'Hide fuelling, race week and kit' : 'Fuelling, race week and kit'} onPress={() => setOpen(o => !o)} />
+          <Button kind="ghost" title="Ask your coach for a full race plan" onPress={ask} />
+        </Row>
+        {msg && <Text style={{ color: C.go, marginTop: 6 }}>{msg}</Text>}
+      </Card>
+    </>
   );
 }
 
@@ -121,6 +161,8 @@ export default function Performance() {
           <Button kind="ghost" title="Change race" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setEditing(true)} />
         </Card>
       )}
+
+      {race && rr && !editing && <RacePlanCard race={race} />}
 
       <H2>Fitness and form</H2>
       <Card>

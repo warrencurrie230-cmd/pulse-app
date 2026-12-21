@@ -94,7 +94,7 @@ export function reviewSession(w, { plan, metrics, workouts, feel, pd: matched })
 
 // Everything Pulse Coach needs to analyse one session, as text to paste into its Session review tab.
 // The first line identifies the session so the review can be pasted back onto it.
-export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, reps, drift }) {
+export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, reps, drift, brick, openWater }) {
   const L = [`PULSE SESSION id=${w.id} date=${w.date}`];
   const sport = sportOf(w), f = feel?.[w.id] || {};
   const mmss = mins => { const t = Math.round(mins * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -102,6 +102,8 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, r
   L.push(`Session: ${w.name} (${w.sport && w.sport.toLowerCase() !== String(sport).toLowerCase() ? `${sport}, ${w.sport}` : sport})`);
   L.push('Numbers: ' + [w.min && `${w.min} min`, w.km && `${w.km} km`, pace, w.elev && `${Math.round(w.elev)} m climbing`, w.hr && `avg HR ${w.hr}`, w.maxHr && `max HR ${w.maxHr}`,
     w.watts && `avg ${Math.round(w.watts)} W`, w.np && `normalised ${Math.round(w.np)} W`, w.ifac && `intensity factor ${(w.ifac > 3 ? w.ifac / 100 : w.ifac).toFixed(2)}`, w.ftp && `FTP ${w.ftp} W`, w.load && `training load ${Math.round(w.load)}`, ...techParts(w, sport)].filter(Boolean).join(', '));
+  if (brick) L.push(`BRICK RUN: straight off a ${brick.ride.min} min ride${brick.slower != null ? `; ${brick.slower}% slower than fresh-legs pace for this distance` : ''}.`);
+  if (openWater) L.push('OPEN-WATER SWIM (not pool).');
   if (w.sets?.length) L.push('Sets done: ' + Object.entries(w.sets.reduce((a, x) => ((a[x.ex] = a[x.ex] || []).push(`${x.w} kg × ${x.r}`), a), {})).map(([e, v]) => `${e}: ${v.join(', ')}`).join('; '));
   const rpe = f.rpe ?? w.rpe;
   L.push(`How it felt: ${rpe ? `${rpe}/10` : 'not rated'}${f.note ? `. Athlete's note: "${f.note}"` : ''}${w.note ? `. Log note: "${w.note}"` : ''}`);

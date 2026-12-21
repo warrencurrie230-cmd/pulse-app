@@ -8,6 +8,7 @@ import { LIB, PLANS } from './library';
 import { RACES, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals } from './performance';
 import { compareSession, plannedFor } from './compliance';
 import { repNotes, techParts } from './laps';
+import { brickRide, isOpenWater } from './bricks';
 
 // The Pulse Coach page in Claude.
 export const COACH_URL = 'https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt';
@@ -294,6 +295,8 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
     const fl = feel[w.id];
     if (fl?.rpe && !w.rpe) s += ` felt ${fl.rpe}/10`;
     if (fl?.note) s += ` · athlete's note: "${fl.note}"`;
+    if (brickRide(w, workouts)) s += ' [brick run, straight off the bike]';
+    if (isOpenWater(w)) s += ' [open water]';
     const tp = techParts(w, sportOf(w));
     if (tp.length) s += ` · ${tp.join(', ')}`;
     const rn = laps[w.id]?.list?.length ? repNotes(laps[w.id].list, sportOf(w)) : [];

@@ -4,6 +4,7 @@ import { loadByDay, readiness } from './coach';
 import { targets, totals } from './nutrition';
 import { compareSession, plannedFor } from './compliance';
 import { sportOf } from './coachplan';
+import { brickRide, isOpenWater } from './bricks';
 import { RACES, fmtTime, intensitySplit, predictionChanges, raceReadiness } from './performance';
 
 const avg = xs => { const v = xs.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -69,6 +70,9 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
     b.n++; b.km += +w.km || 0; b.min += +w.min || 0;
   }
 
+  const bricks = list.filter(w => brickRide(w, workouts)).length;
+  const openWater = list.filter(isOpenWater).length;
+
   // Easy, moderate and hard time, from heart-rate zones (power or pace when there's no heart rate).
   const zsecs = [0, 0, 0, 0, 0];
   for (const w of list) { const z = w.hrZ || w.pwrZ || w.paceZ; if (z) z.forEach((v, i) => { zsecs[Math.min(i, 4)] += +v || 0; }); }
@@ -107,6 +111,6 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
     load: Math.round(days.reduce((s, d) => s + (loads[d] || 0), 0)), volume: Math.round(volume), byType, prs, planned: planned.length, hit,
     rec, before, weight: wNow ?? null,
     food: { days: fed.length, kcal: kcal && Math.round(kcal), protein: protein && Math.round(protein), kcalTarget: kcalTarget && Math.round(kcalTarget), proteinTarget: proteinTarget && Math.round(proteinTarget) },
-    notes, match, bySport, split, rated, coach, preds, rr, race,
+    notes, match, bySport, split, rated, coach, preds, rr, race, bricks, openWater,
   };
 }

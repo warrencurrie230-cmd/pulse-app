@@ -14,6 +14,7 @@ import { TodayWeather } from '../../components/Weather';
 import { RaceCard } from '../../components/Performance';
 import { raceReadiness } from '../../lib/performance';
 import { backupDue } from '../../lib/backup';
+import { sessionFuel } from '../../lib/raceplan';
 
 function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
   let delta = <Text style={{ color: C.mute }}>—</Text>;
@@ -146,6 +147,7 @@ export default function Today() {
       <H2>Today’s session</H2>
       <WorkoutCard id={sess.id} t={sess.t} r={r} k={k} workouts={workouts}
         note={coachNote(sess)} />
+      {sessionFuel(sess.day) && <Small style={{ marginTop: 8 }}>{sessionFuel(sess.day)}</Small>}
       <TodayWeather sess={sess} />
       {rules.length > 0 && (
         <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 10 }}>

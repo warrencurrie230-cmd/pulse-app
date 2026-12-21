@@ -91,7 +91,7 @@ export function WeeklyReport() {
         <Text style={{ fontWeight: '700', color: C.ink, marginTop: 14 }}>By sport</Text>
         {['Swim', 'Bike', 'Run'].filter(sp => r.bySport[sp]).map(sp => { const b = r.bySport[sp]; return (
           <Row key={sp} style={{ justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line }}>
-            <Text style={{ color: C.ink }}>{sp} <Text style={{ color: C.mute }}>× {b.n}</Text></Text>
+            <Text style={{ color: C.ink }}>{sp} <Text style={{ color: C.mute }}>× {b.n}{sp === 'Swim' && r.openWater ? ` (${r.openWater} open water)` : ''}{sp === 'Run' && r.bricks ? ` (${r.bricks} brick${r.bricks > 1 ? 's' : ''})` : ''}</Text></Text>
             <Text style={{ color: C.ink, fontWeight: '700' }}>{b.km ? (sp === 'Swim' ? `${Math.round(b.km * 1000).toLocaleString()} m` : `${r1(b.km)} km`) + ' · ' : ''}{Math.floor(b.min / 60)}h {Math.round(b.min % 60)}m</Text>
           </Row>); })}
       </>)}

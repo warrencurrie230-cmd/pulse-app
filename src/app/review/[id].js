@@ -16,6 +16,7 @@ import { techParts } from '../../lib/laps';
 import { SessionCharts } from '../../components/SessionCharts';
 import { decoupling } from '../../lib/streams';
 import { repTargets } from '../../lib/targets';
+import { brickInfo, isOpenWater } from '../../lib/bricks';
 import { compareSession, plannedFor } from '../../lib/compliance';
 
 function Sec({ t, children }) {
@@ -50,6 +51,7 @@ function CoachReview({ r }) {
   );
 }
 
+const paceMin = m => { const t = Math.round(m * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const MARK = { good: ['✓', C.go], warn: ['!', C.mid], info: ['•', C.mute] };
 const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
 
@@ -75,10 +77,11 @@ export default function Review() {
   const rv = reviewSession(w, { plan: data.coachPlan, metrics, workouts, feel, pd });
   const reps = repTargets(pd, laps?.list, w, sportOf(w), data.athlete);
   const drift = decoupling(streams?.st, sportOf(w));
+  const brick = brickInfo(w, workouts, metrics);
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
-    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list, reps, drift });
+    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list, reps, drift, brick, openWater: isOpenWater(w) });
     try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: go to Session review, tap Paste session, then Review this session.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
   };
@@ -101,6 +104,9 @@ export default function Review() {
       <Small>{fmtDay(w.date)}</Small>
       <H3 style={{ fontSize: 22 }}>{w.name}</H3>
       <Small>{summary(w)}</Small>
+
+      {(brick || isOpenWater(w)) && <Text style={{ color: C.plum, fontWeight: '700', marginTop: 6 }}>{brick ? `Brick run: straight off your ${brick.ride.name} (${brick.ride.min} min)` : 'Open-water swim'}</Text>}
+      {brick?.slower != null && <Small>{brick.slower > 0 ? `${brick.slower}% slower than your fresh-legs pace for this distance` : `As fast as your fresh-legs pace: excellent`} ({paceMin(brick.pace)} vs {paceMin(brick.freshPace)} /km). Under 5% off the bike is very good; most triathletes lose 5–10%.</Small>}
 
       {cr && <CoachReview r={cr} />}
 

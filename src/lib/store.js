@@ -118,6 +118,16 @@ export function DataProvider({ children }) {
         catch (e) { update(d => ({ laps: { ...(d.laps || {}), [id]: { list: [], t: Date.now(), err: e.message } } })); }
         finally { lapsBusy.delete(id); }
       },
+      // A full year of history for long-term trends (normal syncs only fetch 8 weeks).
+      loadHistory: async () => {
+        if (!creds) return { ok: false, error: 'Connect intervals.icu in Settings first.' };
+        try {
+          const now = new Date();
+          const res = await pull(creds, key(addDays(now, -365)), key(now));
+          update(d => ({ synced: { ...res.metrics, ...d.synced }, activities: mergeActivities(d.activities, res.activities), historyFrom: key(addDays(now, -365)) }));
+          return { ok: true, activities: res.activities.length };
+        } catch (e) { return { ok: false, error: e?.message || 'Couldn’t load the history.' }; }
+      },
       // Backups: note when one was made, and put a backup's data back (the API key is not in it).
       markBackup: () => update(() => ({ lastBackup: Date.now() })),
       restoreBackup: saved => setData({ ...EMPTY, ...saved, lastBackup: Date.now() }),
