@@ -28,6 +28,7 @@ export function readPlan(text) {
     return {
       date: d.date, type, title: String(d.title || (type === 'rest' ? 'Rest' : 'Session')),
       min: num(d.min) ?? 0, intensity: String(d.intensity || ''), target: String(d.target || ''),
+      steps: ['run', 'bike', 'swim'].includes(type) ? String(d.steps || '').slice(0, 2000) : '',
       items: type === 'rest' ? [] : (Array.isArray(d.items) ? d.items : []).filter(i => i && i.name).map(i => ({
         name: String(i.name), sets: Math.max(1, Math.round(num(i.sets) ?? 3)), reps: i.reps ?? '', weight: num(i.weight), rest: String(i.rest || ''), notes: String(i.notes || ''),
       })),
@@ -87,6 +88,27 @@ export function planWorkout(plan, date) {
     target: [d.intensity, d.target].filter(Boolean).join('. ') || 'Follow your coach’s notes.',
     sport: d.type,
   };
+}
+
+// The plan's sessions from `from` for `days` days, as intervals.icu calendar workouts.
+// intervals.icu then sends them to Garmin Connect, which puts them on the watch.
+const ICU_TYPE = { run: 'Run', bike: 'Ride', swim: 'Swim', strength: 'WeightTraining', mobility: 'Yoga', sport: 'Workout' };
+// To intervals.icu, a line starting with "-" is a workout step and "5x" is a repeat, so notes avoid both.
+const noteLines = t => String(t || '').split('\n').map(l => l.replace(/^\s*[-–•*]+\s*/, '').replace(/(\d)\s*[xX](?=\d|\b)/g, '$1×').trim()).filter(Boolean).join('\n');
+export function garminEvents(plan, from, days = 7) {
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const date = key(addDays(parse(from), i)), d = planDay(plan, date);
+    if (!d || d.type === 'rest') continue;
+    const notes = noteLines([d.intensity, d.target].filter(Boolean).join('\n'));
+    const lifts = d.items.map(x => `${x.name}: ${x.sets} × ${x.reps || '?'}${x.weight ? ` @ ${x.weight} kg` : ''}${x.rest ? `, rest ${x.rest}` : ''}${x.notes ? ` (${x.notes})` : ''}`).join('\n');
+    const description = [notes, noteLines(lifts), d.steps.trim()].filter(Boolean).join('\n\n');
+    out.push({
+      date, structured: !!d.steps.trim(),
+      event: { category: 'WORKOUT', start_date_local: `${date}T00:00:00`, type: ICU_TYPE[d.type] || 'Workout', name: d.title, description, moving_time: (d.min || 0) * 60, external_id: `pulse-${date}` },
+    });
+  }
+  return out;
 }
 
 // Today's eating targets: training-day numbers when a session is planned, rest-day numbers otherwise.

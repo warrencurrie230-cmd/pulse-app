@@ -17,15 +17,32 @@ function b64(s) {
   return out;
 }
 
-async function get(path, { athleteId, apiKey }) {
-  const res = await fetch(`${BASE}/athlete/${encodeURIComponent(athleteId)}${path}`, {
-    headers: { Authorization: 'Basic ' + b64('API_KEY:' + apiKey), Accept: 'application/json' },
-  });
+async function call(method, path, { athleteId, apiKey }, body) {
+  let res;
+  try {
+    res = await fetch(`${BASE}/athlete/${encodeURIComponent(athleteId)}${path}`, {
+      method,
+      headers: { Authorization: 'Basic ' + b64('API_KEY:' + apiKey), Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch { throw new Error('Couldn’t reach intervals.icu. Check your internet connection and try again.'); }
+  if (method === 'DELETE' && res.status === 404) return null; // already gone
   if (res.status === 401) throw new Error('intervals.icu did not accept the API key. Copy the key currently shown in intervals.icu → Settings → Developer Settings (regenerating makes a new one and the old one stops working).');
   if (res.status === 403) throw new Error('The key works, but not for this athlete ID. Copy the athlete ID shown next to your key in Developer Settings.');
   if (res.status === 404) throw new Error('Athlete ID not found. It looks like i123456 and is shown under Developer Settings.');
   if (!res.ok) throw new Error(`intervals.icu answered with an error (${res.status}). Try again later.`);
-  return res.json();
+  const t = await res.text();
+  return t ? JSON.parse(t) : null;
+}
+const get = (path, creds) => call('GET', path, creds);
+
+// Puts workouts on your intervals.icu calendar, first removing the ones Pulse sent before for the same days
+// (oldIds: their intervals.icu ids). Returns { date: new id }.
+export async function sendWorkouts(creds, items, oldIds = []) {
+  for (const id of oldIds) await call('DELETE', `/events/${encodeURIComponent(id)}`, creds);
+  const ids = {};
+  for (const { date, event } of items) { const r = await call('POST', '/events', creds, event); ids[date] = r?.id ?? null; }
+  return ids;
 }
 
 // Checks the login and returns the athlete's name.

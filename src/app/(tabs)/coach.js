@@ -15,7 +15,17 @@ function Note({ msg, at }) {
 }
 
 export default function Coach() {
-  const { data, metrics, workouts, importPlan, removePlan, creds, sync, runSync } = useData();
+  const { data, metrics, workouts, importPlan, removePlan, creds, sync, runSync, sendToGarmin } = useData();
+  const [garmin, setGarmin] = useState(null); // { busy } or { ok, text }
+  const doGarmin = async () => {
+    setGarmin({ busy: true });
+    const r = await sendToGarmin();
+    if (!r.ok) return setGarmin({ ok: false, text: r.error });
+    if (!r.sent) return setGarmin({ ok: true, text: 'No sessions in the next 7 days, so nothing to send.' });
+    const missing = r.cardio - r.structured;
+    setGarmin({ ok: true, text: `Sent ${r.sent} session${r.sent > 1 ? 's' : ''} to your intervals.icu calendar. They reach Garmin Connect in a few minutes; then sync your watch.`
+      + (missing > 0 ? ` ${missing} run/bike/swim session${missing > 1 ? 's have' : ' has'} no step-by-step version yet: do a check-in in Pulse Coach, import the update and send again.` : '') });
+  };
   // What Pulse has to send: recovery days and sessions in the last 8 weeks.
   const from = key(addDays(new Date(), -55));
   const days = Object.keys(metrics).filter(d => d >= from && (metrics[d].hrv != null || metrics[d].sleep != null || metrics[d].rhr != null)).length;
@@ -110,6 +120,13 @@ export default function Coach() {
               </View>
             )}
             {plan.review ? <Small style={{ marginTop: 10 }}>Check-ins: {plan.review}</Small> : null}
+            <View style={{ marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.line }}>
+              <Text style={{ fontWeight: '700', color: C.ink }}>Send to your Garmin</Text>
+              <Small style={{ marginTop: 4 }}>Puts the next 7 days of sessions on your intervals.icu calendar, which passes them to Garmin Connect and your watch. Sending again replaces what Pulse sent before, so do it after each plan update.</Small>
+              <Button title={garmin?.busy ? 'Sending…' : 'Send next 7 days to Garmin'} disabled={!!garmin?.busy} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={doGarmin} />
+              {garmin?.text ? <Text style={{ color: garmin.ok ? C.go : C.low, marginTop: 8, fontSize: 15 }} accessibilityLiveRegion="polite">{garmin.text}</Text> : null}
+              {data.garminSent ? <Small style={{ marginTop: 6 }}>Last sent {new Date(data.garminSent).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</Small> : null}
+            </View>
             <Row style={{ marginTop: 14 }}>
               <Button kind="ghost" title={confirmRemove ? 'Tap again to remove' : 'Remove plan'}
                 onPress={() => { if (confirmRemove) { removePlan(); setConfirmRemove(false); setMsg({ at: 'import', ok: true, text: 'Plan removed. Train is back to the built-in plans.' }); } else setConfirmRemove(true); }} />

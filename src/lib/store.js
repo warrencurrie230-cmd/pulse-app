@@ -9,10 +9,10 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { pull } from './intervals';
+import { pull, sendWorkouts } from './intervals';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
-import { readPlan } from './coachplan';
+import { garminEvents, readPlan } from './coachplan';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -24,7 +24,7 @@ const secure = Platform.OS === 'web'
   ? { get: k => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v), del: k => AsyncStorage.removeItem(k) }
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {} };
 const Ctx = createContext(null);
 
 export function DataProvider({ children }) {
@@ -113,6 +113,26 @@ export function DataProvider({ children }) {
       connect: async c => { await secure.set(CREDS_KEY, JSON.stringify(c)); setCreds(c); return runSync(c); },
       disconnect: async () => { await secure.del(CREDS_KEY); setCreds(null); update(() => ({ synced: {}, activities: [], lastSync: null })); },
       runSync: () => runSync(),
+      // Send the coach's next 7 days to intervals.icu (which passes them on to Garmin).
+      // garmin: { date: intervals.icu event id } so a resend replaces them instead of doubling up.
+      sendToGarmin: async () => {
+        if (!creds) return { ok: false, error: 'Connect intervals.icu first (Log tab → Connect).' };
+        if (!data.coachPlan) return { ok: false, error: 'Import a plan from Pulse Coach first.' };
+        const from = key(new Date()), dates = Array.from({ length: 7 }, (_, i) => key(addDays(new Date(), i)));
+        const items = garminEvents(data.coachPlan, from, 7);
+        const old = dates.map(dt => data.garmin?.[dt]).filter(Boolean);
+        try {
+          const ids = await sendWorkouts(creds, items, old);
+          update(d => {
+            const g = { ...(d.garmin || {}) };
+            for (const dt of dates) delete g[dt];
+            for (const [k, v] of Object.entries(ids)) if (v != null) g[k] = v;
+            for (const k of Object.keys(g)) if (k < key(addDays(new Date(), -30))) delete g[k]; // forget old ones
+            return { garmin: g, garminSent: Date.now() };
+          });
+          return { ok: true, sent: items.length, structured: items.filter(x => x.structured).length, cardio: items.filter(x => ['Run', 'Ride', 'Swim'].includes(x.event.type)).length };
+        } catch (e) { return { ok: false, error: e?.message || 'Sending failed.' }; }
+      },
     };
   }, [data, creds, ready, sync, update, runSync]);
 
