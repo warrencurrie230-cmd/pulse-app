@@ -20,13 +20,14 @@ function b64(s) {
 async function call(method, path, { athleteId, apiKey }, body) {
   let res;
   try {
-    res = await fetch(`${BASE}/athlete/${encodeURIComponent(athleteId)}${path}`, {
+    // Activity paths (laps and intervals) sit outside the athlete's own path.
+    res = await fetch(path.startsWith('/activity/') ? BASE + path : `${BASE}/athlete/${encodeURIComponent(athleteId)}${path}`, {
       method,
       headers: { Authorization: 'Basic ' + b64('API_KEY:' + apiKey), Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch { throw new Error('Couldn’t reach intervals.icu. Check your internet connection and try again.'); }
-  if (method === 'DELETE' && res.status === 404) return null; // already gone
+  if ((method === 'DELETE' || path.startsWith('/activity/')) && res.status === 404) return null; // already gone, or no such activity
   if (res.status === 401) throw new Error('intervals.icu did not accept the API key. Copy the key currently shown in intervals.icu → Settings → Developer Settings (regenerating makes a new one and the old one stops working).');
   if (res.status === 403) throw new Error('The key works, but not for this athlete ID. Copy the athlete ID shown next to your key in Developer Settings.');
   if (res.status === 404) throw new Error('Athlete ID not found. It looks like i123456 and is shown under Developer Settings.');
@@ -43,6 +44,32 @@ export async function sendWorkouts(creds, items, oldIds = []) {
   const ids = {};
   for (const { date, event } of items) { const r = await call('POST', '/events', creds, event); ids[date] = r?.id ?? null; }
   return ids;
+}
+
+// The reps and laps of one activity (intervals.icu finds them from your watch's laps and the power, pace or HR).
+// id is intervals.icu's activity id (Pulse stores it as 'icu-' + id). Returns [] if there are none.
+export async function getLaps(creds, id) {
+  const raw = String(id).replace(/^icu-/, '');
+  let j = await get(`/activity/${encodeURIComponent(raw)}/intervals`, creds);
+  if (!j || !(j.icu_intervals || []).length) { const a = await get(`/activity/${encodeURIComponent(raw)}?intervals=true`, creds); if (a?.icu_intervals?.length) j = a; }
+  return mapLaps(j);
+}
+
+// intervals.icu intervals → { kind: 'work' | 'rest', label, secs, m (metres), v (metres per second), hr, maxHr, w (watts), cad }.
+export function mapLaps(j) {
+  const list = Array.isArray(j) ? j : j?.icu_intervals || [];
+  return list.map(x => {
+    const secs = n(x.moving_time) ?? n(x.elapsed_time) ?? (n(x.end_time) != null && n(x.start_time) != null ? x.end_time - x.start_time : null);
+    const m = n(x.distance);
+    const t = String(x.type || '').toUpperCase();
+    return {
+      kind: t === 'RECOVERY' || t === 'REST' ? 'rest' : t === 'WORK' ? 'work' : null,
+      label: x.label || null, secs, m: m != null ? Math.round(m) : null,
+      v: n(x.average_speed) || (m && secs ? m / secs : null),
+      hr: n(x.average_heartrate) && Math.round(x.average_heartrate), maxHr: n(x.max_heartrate),
+      w: n(x.average_watts) && Math.round(x.average_watts), cad: n(x.average_cadence) && Math.round(x.average_cadence),
+    };
+  }).filter(x => x.secs > 0);
 }
 
 // Checks the login and returns the athlete's name.

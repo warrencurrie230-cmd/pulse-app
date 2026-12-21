@@ -1,5 +1,5 @@
 // SESSION REVIEW: how it went, how it felt, and what next. Opens after you finish a session.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useData } from '../../lib/store';
@@ -11,6 +11,7 @@ import { fmtDay } from '../../lib/dates';
 import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
+import { LapsCard } from '../../components/Laps';
 import { compareSession, plannedFor } from '../../lib/compliance';
 
 function Sec({ t, children }) {
@@ -31,6 +32,7 @@ function CoachReview({ r }) {
         <Text style={{ fontWeight: '800', fontSize: 18, color: C.ink }}>{r.headline}</Text>
         <Text style={{ color: C.mute, marginTop: 4 }} accessibilityLabel={`Execution ${r.rating} out of 5`}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)} execution</Text>
         {r.summary ? <Text style={{ color: C.ink, fontSize: 15, lineHeight: 21, marginTop: 8 }}>{r.summary}</Text> : null}
+        <Sec t="Breakdown">{r.breakdown}</Sec>
         <Sec t="Against the plan">{r.execution}</Sec>
         <Sec t="Intensity">{r.intensity}</Sec>
         <Sec t="Recovery">{r.recovery}</Sec>
@@ -49,7 +51,7 @@ const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately h
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, saveFeel, saveCoachReview } = useData();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -57,6 +59,8 @@ export default function Review() {
   const [note, setNote] = useState(saved.note || '');
   const [msg, setMsg] = useState(null);
   const [shown, setShown] = useState(null);
+  const laps = data.laps?.[id];
+  useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadLaps(id); }, [id, w?.source, w?.type, loadLaps]);
   if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
 
   const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
@@ -66,7 +70,7 @@ export default function Review() {
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
-    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp });
+    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list });
     try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: go to Session review, tap Paste session, then Review this session.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
   };
@@ -105,6 +109,15 @@ export default function Review() {
             <ZoneBar compact field="pwrZ" z={{ secs: w.pwrZ, all: w.pwrZ.reduce((a, b) => a + b, 0), n: 1, limits: w.pwrZones, ftp: w.ftp }} /></>)}
           {w.paceZ && (<><Text style={{ fontWeight: '700', color: C.ink, marginTop: 12, marginBottom: 6 }}>Pace</Text>
             <ZoneBar compact field="paceZ" z={{ secs: w.paceZ, all: w.paceZ.reduce((a, b) => a + b, 0), n: 1, limits: w.paceZones, thrPace: w.thrPace, sport: sportOf(w) === 'Swim' ? 'swim' : 'run' }} /></>)}
+        </Card>
+      </>)}
+
+      {w.source === 'intervals' && w.type !== 'strength' && (<>
+        <H2>Reps and laps</H2>
+        <Card>
+          {laps?.list?.length ? <LapsCard list={laps.list} sport={sportOf(w)} />
+            : <Small>{!creds ? 'Connect intervals.icu (Log tab) to see each rep and lap.' : !laps ? 'Getting your laps from intervals.icu…' : laps.err ? `Couldn’t get the laps: ${laps.err}` : 'intervals.icu has no laps or reps for this session. Lap your watch during intervals (or use a structured workout) and they’ll show here.'}</Small>}
+          {laps && creds && <Button kind="ghost" title="Refresh laps" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => loadLaps(id, true)} />}
         </Card>
       </>)}
 

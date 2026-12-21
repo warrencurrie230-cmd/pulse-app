@@ -1,5 +1,6 @@
 // Session reviews: how a session went against the plan, your recent sessions and your recovery,
 // and what to do next. Worked out on the phone; "Ask your coach" sends it to Pulse Coach for a fuller review.
+import { lapsText } from './laps';
 import { addDays, key, parse } from './dates';
 import { baseline, readiness } from './coach';
 import { planDay, sportOf } from './coachplan';
@@ -93,7 +94,7 @@ export function reviewSession(w, { plan, metrics, workouts, feel, pd: matched })
 
 // Everything Pulse Coach needs to analyse one session, as text to paste into its Session review tab.
 // The first line identifies the session so the review can be pasted back onto it.
-export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp }) {
+export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps }) {
   const L = [`PULSE SESSION id=${w.id} date=${w.date}`];
   const sport = sportOf(w), f = feel?.[w.id] || {};
   const mmss = mins => { const t = Math.round(mins * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -125,6 +126,8 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp }) {
   zl('power', w.pwrZ, w.pwrZones, '% FTP');
   zl('pace', w.paceZ, w.paceZones, '% threshold');
   if (!w.hrZ && !w.pwrZ && !w.paceZ) L.push('No zone data for this session.');
+  const lt = lapsText(laps, sport);
+  L.push('', lt || 'REPS AND LAPS: none available for this session.');
   // Recovery that morning.
   const m = metrics?.[w.date] || {}, r = metrics ? readiness(metrics, w.date) : null;
   const base = (k, u) => { const b = baseline(metrics || {}, k, w.date); return m[k] != null ? `${m[k]}${u}${b ? ` (normal ${Math.round(b * 10) / 10})` : ''}` : null; };
@@ -152,5 +155,5 @@ export function readCoachReview(text) {
   if (!o || o.pulseReview !== 1 || !o.headline) return null;
   const str = v => String(v || '').slice(0, 2000), list = v => (Array.isArray(v) ? v.map(String).slice(0, 6) : []);
   return { id: str(o.pulseId || o.id), date: str(o.date), title: str(o.title), headline: str(o.headline), rating: Math.max(1, Math.min(5, Math.round(+o.rating || 3))), summary: str(o.summary),
-    execution: str(o.execution), intensity: str(o.intensity), recovery: str(o.recovery), wentWell: list(o.wentWell), toImprove: list(o.toImprove), fuelling: str(o.fuelling), next: str(o.next), planChange: /^(none|n\/a|no( change)?s?( needed)?\.?)$/i.test(str(o.planChange)) ? '' : str(o.planChange), t: Date.now() };
+    breakdown: list(o.breakdown).slice(0, 6), execution: str(o.execution), intensity: str(o.intensity), recovery: str(o.recovery), wentWell: list(o.wentWell), toImprove: list(o.toImprove), fuelling: str(o.fuelling), next: str(o.next), planChange: /^(none|n\/a|no( change)?s?( needed)?\.?)$/i.test(str(o.planChange)) ? '' : str(o.planChange), t: Date.now() };
 }

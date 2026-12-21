@@ -9,7 +9,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { pull, sendWorkouts } from './intervals';
+import { getLaps, pull, sendWorkouts } from './intervals';
 import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
@@ -25,7 +25,8 @@ const secure = Platform.OS === 'web'
   ? { get: k => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v), del: k => AsyncStorage.removeItem(k) }
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {} };
+const lapsBusy = new Set(); // sessions whose laps are being fetched
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -109,6 +110,14 @@ export function DataProvider({ children }) {
       refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
       setWeather: patch => { update(d => ({ weather: { ...(d.weather || EMPTY.weather), ...patch } })); if (patch.home) refreshWeather(patch.home, true, null); },
       setRace: race => update(() => ({ race })),
+      // Reps and laps of one intervals.icu session, fetched once and kept.
+      loadLaps: async (id, force) => {
+        if (!creds || !String(id).startsWith('icu-') || lapsBusy.has(id) || (!force && data.laps?.[id])) return;
+        lapsBusy.add(id);
+        try { const list = await getLaps(creds, id); update(d => ({ laps: { ...(d.laps || {}), [id]: { list, t: Date.now() } } })); }
+        catch (e) { update(d => ({ laps: { ...(d.laps || {}), [id]: { list: [], t: Date.now(), err: e.message } } })); }
+        finally { lapsBusy.delete(id); }
+      },
       // A session review written by Pulse Coach, kept with the session it's about.
       saveCoachReview: (id, r) => update(d => ({ coachReviews: { ...(d.coachReviews || {}), [id]: r } })),
       saveFeel: (id, f) => update(d => ({ feel: { ...(d.feel || {}), [id]: { ...f, t: Date.now() } } })),
