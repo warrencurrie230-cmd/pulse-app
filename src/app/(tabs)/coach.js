@@ -22,9 +22,9 @@ export default function Coach() {
     const r = await sendToGarmin();
     if (!r.ok) return setGarmin({ ok: false, text: r.error });
     if (!r.sent) return setGarmin({ ok: true, text: 'No sessions in the next 7 days, so nothing to send.' });
-    const missing = r.cardio - r.structured;
+    const missing = r.auto;
     setGarmin({ ok: true, text: `Sent ${r.sent} session${r.sent > 1 ? 's' : ''} to your intervals.icu calendar. They reach Garmin Connect in a few minutes; then sync your watch.`
-      + (missing > 0 ? ` ${missing} run/bike/swim session${missing > 1 ? 's have' : ' has'} no step-by-step version yet: do a check-in in Pulse Coach, import the update and send again.` : '') });
+      + (missing > 0 ? ` Pulse made simple guided steps for ${missing} run/bike/swim session${missing > 1 ? 's' : ''} the coach hadn’t written steps for. For the coach’s exact intervals, do a check-in in Pulse Coach, import the update and send again.` : '') });
   };
   // What Pulse has to send: recovery days and sessions in the last 8 weeks.
   const from = key(addDays(new Date(), -55));

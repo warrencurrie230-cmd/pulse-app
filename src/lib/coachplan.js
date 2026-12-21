@@ -95,6 +95,29 @@ export function planWorkout(plan, date) {
 const ICU_TYPE = { run: 'Run', bike: 'Ride', swim: 'Swim', strength: 'WeightTraining', mobility: 'Yoga', sport: 'Workout' };
 // To intervals.icu, a line starting with "-" is a workout step and "5x" is a repeat, so notes avoid both.
 const noteLines = t => String(t || '').split('\n').map(l => l.replace(/^\s*[-–•*]+\s*/, '').replace(/(\d)\s*[xX](?=\d|\b)/g, '$1×').trim()).filter(Boolean).join('\n');
+// When the coach hasn't written steps, build simple ones from the session's length and intensity
+// so the watch still guides it: warm-up, the main part (intervals if the notes say e.g. "5x4 min"), cool-down.
+export function autoSteps(d) {
+  const t = `${d.intensity} ${d.target} ${d.title}`.toLowerCase(), unit = d.type === 'swim' ? 'Pace' : 'HR';
+  const z = /vo2|z(one)?\s*5/.test(t) ? 5 : /threshold|interval|hard|z(one)?\s*4|rpe\s*[89]/.test(t) ? 4 : /tempo|z(one)?\s*3|rpe\s*[67]/.test(t) ? 3
+    : /recovery|very easy|z(one)?\s*1\b/.test(t) ? 1 : 2;
+  const min = Math.max(10, Math.round(d.min || 45));
+  if (min < 25) return `Main set\n- ${min}m Z${z} ${unit}`;
+  const wu = min >= 60 ? 15 : 10, cd = 10, main = min - wu - cd;
+  const easy = `Z1-Z2 ${unit}`;
+  const rep = t.match(/(\d+)\s*[x×]\s*(\d+)\s*(min|m\b|s\b|sec)/);
+  let body = `Main set\n- ${main}m Z${z} ${unit}`;
+  if (rep || z >= 4) {
+    const on = rep ? (/^s/.test(rep[3]) ? +rep[2] / 60 : +rep[2]) : 4;
+    const rec = t.match(/(\d+)\s*(min|m\b)\s*(easy|rec|recovery|rest|jog|spin)/);
+    const off = rec ? +rec[1] : Math.max(1, Math.round(on * 0.75));
+    const n = Math.max(1, Math.min(rep ? +rep[1] : 99, Math.floor(main / (on + off))));
+    const dur = v => (v < 1 ? `${Math.round(v * 60)}s` : `${Math.round(v * 10) / 10}m`);
+    body = `Main set ${n}x\n- ${dur(on)} Z${Math.max(z, 4)} ${unit}\n- ${dur(off)} Z1 ${unit}`;
+  }
+  return `Warmup\n- ${wu}m ${easy}\n\n${body}\n\nCooldown\n- ${cd}m Z1 ${unit}`;
+}
+
 export function garminEvents(plan, from, days = 7) {
   const out = [];
   for (let i = 0; i < days; i++) {
@@ -102,9 +125,11 @@ export function garminEvents(plan, from, days = 7) {
     if (!d || d.type === 'rest') continue;
     const notes = noteLines([d.intensity, d.target].filter(Boolean).join('\n'));
     const lifts = d.items.map(x => `${x.name}: ${x.sets} × ${x.reps || '?'}${x.weight ? ` @ ${x.weight} kg` : ''}${x.rest ? `, rest ${x.rest}` : ''}${x.notes ? ` (${x.notes})` : ''}`).join('\n');
-    const description = [notes, noteLines(lifts), d.steps.trim()].filter(Boolean).join('\n\n');
+    const cardio = ['run', 'bike', 'swim'].includes(d.type), auto = cardio && !d.steps.trim();
+    const steps = cardio ? (d.steps.trim() || autoSteps(d)) : '';
+    const description = [notes, noteLines(lifts), steps].filter(Boolean).join('\n\n');
     out.push({
-      date, structured: !!d.steps.trim(),
+      date, structured: cardio, auto,
       event: { category: 'WORKOUT', start_date_local: `${date}T00:00:00`, type: ICU_TYPE[d.type] || 'Workout', name: d.title, description, moving_time: (d.min || 0) * 60, external_id: `pulse-${date}` },
     });
   }

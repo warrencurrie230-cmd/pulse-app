@@ -130,7 +130,7 @@ export function DataProvider({ children }) {
             for (const k of Object.keys(g)) if (k < key(addDays(new Date(), -30))) delete g[k]; // forget old ones
             return { garmin: g, garminSent: Date.now() };
           });
-          return { ok: true, sent: items.length, structured: items.filter(x => x.structured).length, cardio: items.filter(x => ['Run', 'Ride', 'Swim'].includes(x.event.type)).length };
+          return { ok: true, sent: items.length, structured: items.filter(x => x.structured).length, auto: items.filter(x => x.auto).length, cardio: items.filter(x => ['Run', 'Ride', 'Swim'].includes(x.event.type)).length };
         } catch (e) { return { ok: false, error: e?.message || 'Sending failed.' }; }
       },
     };
