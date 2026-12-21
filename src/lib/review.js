@@ -4,6 +4,7 @@ import { lapsText, techParts } from './laps';
 import { addDays, key, parse } from './dates';
 import { baseline, readiness } from './coach';
 import { planDay, sportOf } from './coachplan';
+import { currentNiggles } from './niggles';
 
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const pct = (a, b) => Math.round((a / b - 1) * 100);
@@ -94,7 +95,7 @@ export function reviewSession(w, { plan, metrics, workouts, feel, pd: matched })
 
 // Everything Pulse Coach needs to analyse one session, as text to paste into its Session review tab.
 // The first line identifies the session so the review can be pasted back onto it.
-export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, reps, drift, brick, openWater }) {
+export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, reps, drift, brick, openWater, niggles }) {
   const L = [`PULSE SESSION id=${w.id} date=${w.date}`];
   const sport = sportOf(w), f = feel?.[w.id] || {};
   const mmss = mins => { const t = Math.round(mins * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -136,6 +137,8 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, r
   const m = metrics?.[w.date] || {}, r = metrics ? readiness(metrics, w.date) : null;
   const base = (k, u) => { const b = baseline(metrics || {}, k, w.date); return m[k] != null ? `${m[k]}${u}${b ? ` (normal ${Math.round(b * 10) / 10})` : ''}` : null; };
   L.push('', 'RECOVERY THAT MORNING: ' + ([r && `readiness ${r.score}/100`, base('hrv', ' ms HRV'), base('rhr', ' bpm resting HR'), base('sleep', ' h sleep'), m.bb != null && `energy ${m.bb}/100`].filter(Boolean).join(', ') || 'no data'));
+  const sore = niggles ? currentNiggles(niggles, w.date, 7) : [];
+  if (sore.length) L.push('ACHES AND NIGGLES THAT DAY (0-10 pain): ' + sore.map(n => `${n.part} ${n.pain}/10${n.note ? ` ("${n.note}")` : ''}, ${n.days} day${n.days > 1 ? 's' : ''}`).join('; '));
   // Recent load and form.
   const k7 = key(addDays(parse(w.date), -7));
   const week = workouts.filter(x => x.date > k7 && x.date < w.date);

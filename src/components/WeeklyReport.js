@@ -50,7 +50,7 @@ function CoachAnalysis({ c, current }) {
 export function WeeklyReport() {
   const { metrics, workouts, data } = useData();
   const [off, setOff] = useState(0);
-  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food, reviews: data.coachReviews || {}, checkins: data.checkins || [], race: data.race }, off);
+  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food, reviews: data.coachReviews || {}, checkins: data.checkins || [], race: data.race, niggles: data.niggles }, off);
   const types = Object.entries(r.byType).map(([t, n]) => `${n} ${t}`).join(' · ');
 
   return (

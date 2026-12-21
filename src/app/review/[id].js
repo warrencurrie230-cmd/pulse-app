@@ -81,7 +81,7 @@ export default function Review() {
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
-    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list, reps, drift, brick, openWater: isOpenWater(w) });
+    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list, reps, drift, brick, openWater: isOpenWater(w), niggles: data.niggles });
     try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: go to Session review, tap Paste session, then Review this session.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
   };

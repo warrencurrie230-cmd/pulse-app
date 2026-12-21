@@ -7,6 +7,7 @@ import { SLOTS, plannedMeals, readFood, targets, totals } from '../../lib/nutrit
 import { COACH_URL } from '../../lib/coachplan';
 import { paste } from '../../lib/clipboard';
 import { addDays, fmtDay, key, parse, today } from '../../lib/dates';
+import FoodFinder from '../../components/FoodFinder';
 import { Bar, Button, C, Card, Field, H2, H3, Row, Screen, Small, s as ui } from '../../components/ui';
 
 const num = v => { const x = String(v ?? '').replace(',', '.').trim(); return x === '' || isNaN(+x) ? null : +x; };
@@ -185,7 +186,9 @@ export default function Food() {
             ))}
           </Row>
         </>)}
-        <View style={{ marginTop: 14, gap: 10 }}>
+        <FoodFinder slot={slot} onAdd={e => { addFood(day, { ...e, slot }); if (keep) saveMyFood(e); }} />
+        <H3 style={{ marginTop: 18 }}>Or type it in yourself</H3>
+        <View style={{ marginTop: 8, gap: 10 }}>
           <Field label="Food" value={form.name} onChangeText={v => setForm(f => ({ ...f, name: v }))} placeholder="e.g. Greek yoghurt and berries" style={{ minWidth: 0 }} />
           <Row style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
             <Field label="kcal" value={form.kcal} onChangeText={v => setForm(f => ({ ...f, kcal: v }))} keyboardType="number-pad" style={{ minWidth: 0 }} />

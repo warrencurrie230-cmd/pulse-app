@@ -5,6 +5,8 @@ import { Text, View } from 'react-native';
 import { Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
 import { Chart } from '../../components/graphics';
 import { router } from 'expo-router';
+import { niggleHistory } from '../../lib/niggles';
+import { NiggleHistory } from '../../components/Niggles';
 
 const series = (metrics, field, days) => Array.from({ length: days }, (_, i) => { const k = key(addDays(new Date(), i - days + 1)); return { k, v: metrics[k]?.[field] ?? null }; });
 
@@ -25,6 +27,12 @@ export default function Health() {
         {creds ? <Button title={sync.busy ? 'Syncing…' : 'Sync now'} disabled={sync.busy} onPress={runSync} /> : <Button title="Check in" onPress={() => router.push('/checkin')} />}
       </Row>
       {sync.error && <Small style={{ color: C.low, marginTop: 6 }}>{sync.error}</Small>}
+
+      <H2>Aches and niggles</H2>
+      <Card>
+        <NiggleHistory hist={niggleHistory(data.niggles, today())} />
+        <Button kind="ghost" title="Log today’s aches" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => router.push('/checkin')} />
+      </Card>
 
       <H2>Heart rate variability</H2>
       <Card>

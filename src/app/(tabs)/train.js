@@ -7,7 +7,7 @@ import { readiness } from '../../lib/coach';
 import { sessionFor } from '../../lib/coachplan';
 import { DAYS, LIB, PLANS } from '../../lib/library';
 import { addDays, dow, fmtDay, key, today } from '../../lib/dates';
-import { Button, C, H2, H3, Screen, Small } from '../../components/ui';
+import { Button, C, H2, H3, Row, Screen, Small } from '../../components/ui';
 import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { weekStatus } from '../../lib/compliance';
@@ -66,6 +66,13 @@ export default function Train() {
           );
         })}
       </View>
+
+      <Row style={{ marginTop: 10 }}>
+        <Button kind="ghost" title="Month view" onPress={() => router.push('/calendar')} />
+        {cp && data.settings.plan === 'coach' && day.k >= today() && day.day && day.day.type !== 'rest' && !st?.w && (
+          <Button kind="ghost" title="Move this session" onPress={() => router.push(`/calendar?move=${day.k}`)} />
+        )}
+      </Row>
 
       <H2>{DAYS[sel]}{sel === td ? ' · today' : ''}</H2>
       {st?.w ? (<>

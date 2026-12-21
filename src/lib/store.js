@@ -14,6 +14,7 @@ import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
 import { garminEvents, readPlan } from './coachplan';
+import { moveSession } from './calendar';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -26,7 +27,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [] };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -154,11 +155,19 @@ export function DataProvider({ children }) {
       saveWorkout: w => update(d => ({ workouts: [...d.workouts.filter(x => x.id !== w.id), w] })),
       deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),
       setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
+      // Aches and niggles for one day: { part: { pain, note } }. An empty object clears the day.
+      saveNiggles: (dt, day) => update(d => { const n = { ...(d.niggles || {}) }; if (Object.keys(day).length) n[dt] = day; else delete n[dt]; return { niggles: n }; }),
+      // Move a planned session to another day (swaps with what's there). Remembered so the coach is told.
+      moveSession: (from, to) => {
+        const r = moveSession(data.coachPlan, from, to);
+        update(d => ({ coachPlan: r.plan, moves: [...(d.moves || []), r.move].slice(-40) }));
+        return r.move;
+      },
       // Reads the pasted plan; throws an Error with a readable message if it isn't one.
       importPlan: text => {
         const { checkins, ...p } = readPlan(text);
         // Weekly analyses are kept even when the plan is later replaced or removed.
-        update(d => ({ coachPlan: p, settings: { ...d.settings, plan: 'coach' }, checkins: [...checkins, ...(d.checkins || []).filter(c => !checkins.some(x => x.id === c.id))].sort((a, b) => b.t - a.t).slice(0, 60) }));
+        update(d => ({ coachPlan: p, moves: [], settings: { ...d.settings, plan: 'coach' }, checkins: [...checkins, ...(d.checkins || []).filter(c => !checkins.some(x => x.id === c.id))].sort((a, b) => b.t - a.t).slice(0, 60) }));
         return { ...p, checkins };
       },
       // Food log: entries by date, plus foods you've saved for quick adding.
@@ -168,7 +177,7 @@ export function DataProvider({ children }) {
       deleteMyFood: name => update(d => ({ myFoods: d.myFoods.filter(x => x.name !== name) })),
       toggleShop: item => update(d => ({ shop: { ...d.shop, [item]: !d.shop[item] } })),
       clearShop: () => update(() => ({ shop: {} })),
-      removePlan: () => update(d => ({ coachPlan: null, settings: { ...d.settings, plan: d.settings.plan === 'coach' ? 'hybrid' : d.settings.plan } })),
+      removePlan: () => update(d => ({ coachPlan: null, moves: [], settings: { ...d.settings, plan: d.settings.plan === 'coach' ? 'hybrid' : d.settings.plan } })),
       connect: async c => { await secure.set(CREDS_KEY, JSON.stringify(c)); setCreds(c); return runSync(c); },
       disconnect: async () => { await secure.del(CREDS_KEY); setCreds(null); update(() => ({ synced: {}, activities: [], lastSync: null })); },
       runSync: () => runSync(),

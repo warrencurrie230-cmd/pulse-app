@@ -5,6 +5,7 @@ import { targets, totals } from './nutrition';
 import { compareSession, plannedFor } from './compliance';
 import { sportOf } from './coachplan';
 import { brickRide, isOpenWater } from './bricks';
+import { niggleWeek } from './niggles';
 import { RACES, fmtTime, intensitySplit, predictionChanges, raceReadiness } from './performance';
 
 const avg = xs => { const v = xs.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -21,7 +22,7 @@ function recovery(metrics, days) {
 }
 
 // offset 0 = this week, -1 = last week, and so on.
-export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, checkins = [], race = null }, offset = 0) {
+export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, checkins = [], race = null, niggles = {} }, offset = 0) {
   const days = weekDays(offset), prev = weekDays(offset - 1), t = key(new Date());
   const from = days[0], to = days[6];
   const list = workouts.filter(w => w.date >= from && w.date <= to);
@@ -104,6 +105,8 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
   if (fed.length && lowProtein) notes.push(`Protein under target on ${lowProtein} of ${fed.length} logged days.`);
   if (fed.length && kcal != null && kcalTarget && Math.abs(kcal - kcalTarget) > kcalTarget * 0.1) notes.push(`Calories averaged ${Math.round(kcal)}, ${kcal > kcalTarget ? 'above' : 'below'} your ${Math.round(kcalTarget)} target.`);
   if (wNow != null && wPrev) { const dw = r1(wNow - metrics[wPrev].weight); notes.push(`Weight ${r1(wNow)} kg (${dw === 0 ? 'no change' : `${dw > 0 ? '+' : ''}${dw} kg`} on the week before).`); }
+  const aches = niggleWeek(niggles, from, to);
+  for (const a of aches.slice(0, 3)) notes.push(`${a.part}: sore on ${a.days} day${a.days > 1 ? 's' : ''}, worst ${a.peak}/10, ${a.last === 0 ? 'now gone' : `last ${a.last}/10`}${a.peak >= 5 ? '. Ease off anything that hurts it, and see a physio if it isn’t settling.' : '.'}`);
   if (!list.length && offset <= 0) notes.push(offset === 0 ? 'No sessions yet this week.' : 'No sessions this week.');
 
   return {
@@ -111,6 +114,6 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
     load: Math.round(days.reduce((s, d) => s + (loads[d] || 0), 0)), volume: Math.round(volume), byType, prs, planned: planned.length, hit,
     rec, before, weight: wNow ?? null,
     food: { days: fed.length, kcal: kcal && Math.round(kcal), protein: protein && Math.round(protein), kcalTarget: kcalTarget && Math.round(kcalTarget), proteinTarget: proteinTarget && Math.round(proteinTarget) },
-    notes, match, bySport, split, rated, coach, preds, rr, race, bricks, openWater,
+    notes, match, bySport, split, rated, coach, preds, rr, race, bricks, openWater, aches,
   };
 }

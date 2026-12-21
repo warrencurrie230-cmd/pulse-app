@@ -4,6 +4,8 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "expo": "~58.1.4",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",

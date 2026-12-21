@@ -15,6 +15,8 @@ import { RaceCard } from '../../components/Performance';
 import { raceReadiness } from '../../lib/performance';
 import { backupDue } from '../../lib/backup';
 import { sessionFuel } from '../../lib/raceplan';
+import { currentNiggles, niggleAlert } from '../../lib/niggles';
+import { NiggleAlertCard } from '../../components/Niggles';
 
 function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
   let delta = <Text style={{ color: C.mute }}>—</Text>;
@@ -38,7 +40,7 @@ function CheckinCard({ why }) {
   const { metrics, workouts, data } = useData();
   const [done, setDone] = useState(null);
   const send = async () => {
-    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food, data.feel, data.race, { reviews: data.coachReviews, laps: data.laps })); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food, data.feel, data.race, { reviews: data.coachReviews, laps: data.laps, niggles: data.niggles, moves: data.moves })); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { router.push('/coach'); }
   };
   return (
@@ -89,6 +91,7 @@ export default function Today() {
   const k = today(), r = readiness(metrics, k), m = metrics[k] || {};
   const sess = sessionFor(data, k);
   const due = checkinDue(data.coachPlan, k);
+  const sore = niggleAlert(data.niggles, k), aches = currentNiggles(data.niggles, k, 3);
   // On a less-than-great day, show the coach's own rules for adjusting.
   const rules = sess.coach && sess.t && r && r.lvl !== 'go' ? data.coachPlan.rules : [];
   const food = sess.coach ? todaysNutrition(data.coachPlan, k) : null;
@@ -117,6 +120,10 @@ export default function Today() {
         </View>
       </View>
 
+      <NiggleAlertCard alert={sore} onPress={() => router.push('/checkin')} />
+      {!sore && aches.length > 0 && (
+        <Pressable onPress={() => router.push('/checkin')} style={{ marginTop: 10 }}><Small>Niggles: {aches.map(n => `${n.part} ${n.pain}/10`).join(' · ')}. Tap to update.</Small></Pressable>
+      )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
         <Tile label="HRV" v={m.hrv} unit="ms" base={r?.bh} higherGood />
         <Tile label="Resting HR" v={m.rhr} unit="bpm" base={r?.br} />
