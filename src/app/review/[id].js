@@ -1,24 +1,56 @@
 // SESSION REVIEW: how it went, how it felt, and what next. Opens after you finish a session.
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useData } from '../../lib/store';
-import { reviewSession, reviewText } from '../../lib/review';
+import { readCoachReview, reviewSession, sessionText } from '../../lib/review';
 import { COACH_URL, sportOf } from '../../lib/coachplan';
 import { summary } from '../../lib/coach';
-import { copy } from '../../lib/clipboard';
+import { copy, paste } from '../../lib/clipboard';
 import { fmtDay } from '../../lib/dates';
 import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { compareSession, plannedFor } from '../../lib/compliance';
 
+function Sec({ t, children }) {
+  return (children && (!Array.isArray(children) || children.length) ? (
+    <View style={{ marginTop: 12 }}>
+      <Text style={{ fontWeight: '700', color: C.ink }}>{t}</Text>
+      {Array.isArray(children) ? children.map((x, i) => <Text key={i} style={{ color: C.ink, fontSize: 15, lineHeight: 21, marginTop: 2 }}>• {x}</Text>) : <Text style={{ color: C.ink, fontSize: 15, lineHeight: 21, marginTop: 2 }}>{children}</Text>}
+    </View>
+  ) : null);
+}
+
+// The coach's analysis, pasted back from Pulse Coach.
+function CoachReview({ r }) {
+  return (
+    <>
+      <H2>Coach’s review</H2>
+      <Card style={{ borderLeftWidth: 5, borderLeftColor: C.plum }}>
+        <Text style={{ fontWeight: '800', fontSize: 18, color: C.ink }}>{r.headline}</Text>
+        <Text style={{ color: C.mute, marginTop: 4 }} accessibilityLabel={`Execution ${r.rating} out of 5`}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)} execution</Text>
+        {r.summary ? <Text style={{ color: C.ink, fontSize: 15, lineHeight: 21, marginTop: 8 }}>{r.summary}</Text> : null}
+        <Sec t="Against the plan">{r.execution}</Sec>
+        <Sec t="Intensity">{r.intensity}</Sec>
+        <Sec t="Recovery">{r.recovery}</Sec>
+        <Sec t="What went well">{r.wentWell}</Sec>
+        <Sec t="Next time">{r.toImprove}</Sec>
+        <Sec t="Refuel">{r.fuelling}</Sec>
+        <Sec t="Coming up">{r.next}</Sec>
+        {r.planChange ? <Text style={{ color: C.ink, fontWeight: '600', marginTop: 12 }}>Suggested plan change: {r.planChange} Your coach uses this at your next check-in.</Text> : null}
+      </Card>
+    </>
+  );
+}
+
 const MARK = { good: ['✓', C.go], warn: ['!', C.mid], info: ['•', C.mute] };
 const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, saveFeel } = useData();
+  const { workouts, metrics, data, saveFeel, saveCoachReview } = useData();
+  const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
   const [rpe, setRpe] = useState(saved.rpe ?? w?.rpe ?? null);
@@ -34,9 +66,21 @@ export default function Review() {
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
-    const t = reviewText(w, rv, data.coachPlan, pd, cmp);
-    try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: on the Coach tab, paste it into the message box and tap Send.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp });
+    try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: go to Session review, tap Paste session, then Review this session.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
+  };
+
+  const cr = data.coachReviews?.[id];
+  const addReview = text => {
+    const r = readCoachReview(text);
+    if (!r) return setMsg({ ok: false, text: 'That isn’t a review from Pulse Coach. In Pulse Coach → Session review, tap Copy review for Pulse, then try again.' });
+    if (r.id && r.id !== id && r.date && r.date !== w.date) return setMsg({ ok: false, text: `That review is for a different session (${r.title}, ${fmtDay(r.date)}). Open that session and paste it there.` });
+    saveCoachReview(id, r); setBox(null); setMsg({ ok: true, text: 'Coach’s review saved with this session.' });
+  };
+  const pasteReview = async () => {
+    try { const t = await paste(); if (t) return addReview(t); } catch { /* fall through */ }
+    setBox('');
   };
 
   return (
@@ -45,6 +89,8 @@ export default function Review() {
       <Small>{fmtDay(w.date)}</Small>
       <H3 style={{ fontSize: 22 }}>{w.name}</H3>
       <Small>{summary(w)}</Small>
+
+      {cr && <CoachReview r={cr} />}
 
       {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
       {!cmp && data.coachPlan && <Small style={{ marginTop: 12 }}>Not matched to a planned session: counted as extra training.</Small>}
@@ -92,10 +138,20 @@ export default function Review() {
         </View>
       </Card>
 
-      <H2>Ask your coach</H2>
+      <H2>{cr ? 'Coach’s review' : 'Get your coach’s review'}</H2>
       <Card>
-        <Small>For a fuller review, Pulse copies this session and opens Pulse Coach. Paste it into the message box on the Coach tab and tap Send.</Small>
-        <Button title="Copy and open Pulse Coach" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={ask} />
+        <Small>1. Tap Copy for coach. Pulse copies everything about this session (plan, zones, recovery, how it felt) and opens Pulse Coach.</Small>
+        <Small style={{ marginTop: 4 }}>2. In Pulse Coach, open Session review, tap Paste session, then Review this session.</Small>
+        <Small style={{ marginTop: 4 }}>3. Tap Copy review for Pulse, come back here and tap Paste coach’s review.</Small>
+        <Row style={{ marginTop: 10 }}>
+          <Button title={cr ? 'Copy for coach again' : 'Copy for coach'} onPress={ask} />
+          <Button kind="ghost" title="Paste coach’s review" onPress={pasteReview} />
+        </Row>
+        {box != null && (<>
+          <Small style={{ marginTop: 10 }}>Your phone didn’t let Pulse read the clipboard. Press and hold in the box, tap Paste, then Save review.</Small>
+          <TextInput value={box} onChangeText={setBox} multiline placeholder="Paste here" placeholderTextColor="#a59ca8" accessibilityLabel="Paste coach’s review here" style={[s.input, { minHeight: 70, marginTop: 6 }]} />
+          <Button title="Save review" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => addReview(box)} />
+        </>)}
         {shown && <Text selectable style={[s.input, { marginTop: 10, paddingVertical: 10, fontSize: 13 }]}>{shown}</Text>}
       </Card>
       {msg && <Text style={{ color: msg.ok ? C.go : C.low, marginTop: 10, fontSize: 15 }} accessibilityLiveRegion="polite">{msg.text}</Text>}

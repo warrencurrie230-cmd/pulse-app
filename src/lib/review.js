@@ -1,7 +1,7 @@
 // Session reviews: how a session went against the plan, your recent sessions and your recovery,
 // and what to do next. Worked out on the phone; "Ask your coach" sends it to Pulse Coach for a fuller review.
 import { addDays, key, parse } from './dates';
-import { readiness } from './coach';
+import { baseline, readiness } from './coach';
 import { planDay, sportOf } from './coachplan';
 
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -91,16 +91,66 @@ export function reviewSession(w, { plan, metrics, workouts, feel, pd: matched })
   return { title, points, next, rpe };
 }
 
-// Text to paste into Pulse Coach for a full review.
-export function reviewText(w, rv, plan, matched, cmp) {
-  const pd = matched !== undefined ? matched : plan ? planDay(plan, w.date) : null;
-  const sets = w.sets?.length ? '\nSets: ' + Object.entries(w.sets.reduce((a, x) => ((a[x.ex] = a[x.ex] || []).push(`${x.w}×${x.r}`), a), {})).map(([e, v]) => `${e} ${v.join(' ')}`).join('; ') : '';
-  return [
-    'Please review this session and tell me what to change next time.',
-    '',
-    `SESSION ${w.date}: ${w.name} (${[w.min && `${w.min} min`, w.km && `${w.km} km`, w.hr && `avg HR ${w.hr}`, rv.rpe && `felt ${rv.rpe}/10`, w.load && `load ${Math.round(w.load)}`].filter(Boolean).join(', ')})${sets}`,
-    pd ? `PLANNED: ${pd.title} (${pd.type}, ${pd.min} min${pd.intensity ? `, ${pd.intensity}` : ''})${pd.target ? ` ${pd.target}` : ''}` : 'PLANNED: nothing (extra session)',
-    ...(cmp ? [`PLAN VS ACTUAL (${cmp.score ?? '?'}% match): ` + [...cmp.rows.map(r => `${r.label} planned ${r.plan}, done ${r.actual}`), ...(cmp.lifts || []).map(l => `${l.name} planned ${l.plan}, done ${l.actual}`)].join('; ')] : []),
-    'PULSE NOTES: ' + rv.points.map(p => p.text).join(' '),
-  ].join('\n');
+// Everything Pulse Coach needs to analyse one session, as text to paste into its Session review tab.
+// The first line identifies the session so the review can be pasted back onto it.
+export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp }) {
+  const L = [`PULSE SESSION id=${w.id} date=${w.date}`];
+  const sport = sportOf(w), f = feel?.[w.id] || {};
+  const mmss = mins => { const t = Math.round(mins * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const pace = w.km && w.min ? (sport === 'Bike' ? `${Math.round((w.km / w.min) * 600) / 10} km/h` : sport === 'Swim' ? `${mmss(w.min / (w.km * 10))} /100 m` : `${mmss(w.min / w.km)} /km`) : null;
+  L.push(`Session: ${w.name} (${w.sport && w.sport.toLowerCase() !== String(sport).toLowerCase() ? `${sport}, ${w.sport}` : sport})`);
+  L.push('Numbers: ' + [w.min && `${w.min} min`, w.km && `${w.km} km`, pace, w.elev && `${Math.round(w.elev)} m climbing`, w.hr && `avg HR ${w.hr}`, w.maxHr && `max HR ${w.maxHr}`,
+    w.watts && `avg ${Math.round(w.watts)} W`, w.np && `normalised ${Math.round(w.np)} W`, w.ifac && `intensity factor ${(w.ifac > 3 ? w.ifac / 100 : w.ifac).toFixed(2)}`, w.ftp && `FTP ${w.ftp} W`, w.load && `training load ${Math.round(w.load)}`].filter(Boolean).join(', '));
+  if (w.sets?.length) L.push('Sets done: ' + Object.entries(w.sets.reduce((a, x) => ((a[x.ex] = a[x.ex] || []).push(`${x.w} kg × ${x.r}`), a), {})).map(([e, v]) => `${e}: ${v.join(', ')}`).join('; '));
+  const rpe = f.rpe ?? w.rpe;
+  L.push(`How it felt: ${rpe ? `${rpe}/10` : 'not rated'}${f.note ? `. Athlete's note: "${f.note}"` : ''}${w.note ? `. Log note: "${w.note}"` : ''}`);
+  // The plan.
+  if (pd) {
+    L.push('', `PLANNED: ${pd.title} (${pd.type}, ${pd.min} min${pd.intensity ? `, ${pd.intensity}` : ''})${pd.target ? `. ${pd.target}` : ''}`);
+    if (pd.steps) L.push('Planned steps:', pd.steps);
+    if (pd.items?.length) L.push('Planned exercises: ' + pd.items.map(i => `${i.name} ${i.sets}×${i.reps}${i.weight ? ` @ ${i.weight} kg` : ''}`).join('; '));
+  } else L.push('', plan ? 'PLANNED: nothing matched (an extra session or a swap)' : 'PLANNED: no plan in Pulse');
+  if (cmp) {
+    L.push(`PLAN VS ACTUAL (Pulse's comparison): ${cmp.score ?? '?'}% match. ` + cmp.rows.map(r => `${r.label}: planned ${r.plan}, done ${r.actual}`).join('; ') + '.');
+    if (cmp.lifts) L.push('Exercises: ' + cmp.lifts.map(l => `${l.name}: planned ${l.plan}, done ${l.actual}`).join('; '));
+  }
+  // Zones.
+  const zl = (label, secs, lim, unit) => {
+    if (!secs) return;
+    const all = secs.reduce((a, b) => a + b, 0) || 1;
+    L.push(`Time in ${label} zones: ` + secs.map((s, i) => `Z${i + 1}${lim?.[i] && lim[i] < 900 ? ` (to ${lim[i]}${unit})` : ''} ${Math.round(s / 60)} min (${Math.round((s / all) * 100)}%)`).join(', '));
+  };
+  L.push('');
+  zl('heart-rate', w.hrZ, w.hrZones, ' bpm');
+  zl('power', w.pwrZ, w.pwrZones, '% FTP');
+  zl('pace', w.paceZ, w.paceZones, '% threshold');
+  if (!w.hrZ && !w.pwrZ && !w.paceZ) L.push('No zone data for this session.');
+  // Recovery that morning.
+  const m = metrics?.[w.date] || {}, r = metrics ? readiness(metrics, w.date) : null;
+  const base = (k, u) => { const b = baseline(metrics || {}, k, w.date); return m[k] != null ? `${m[k]}${u}${b ? ` (normal ${Math.round(b * 10) / 10})` : ''}` : null; };
+  L.push('', 'RECOVERY THAT MORNING: ' + ([r && `readiness ${r.score}/100`, base('hrv', ' ms HRV'), base('rhr', ' bpm resting HR'), base('sleep', ' h sleep'), m.bb != null && `energy ${m.bb}/100`].filter(Boolean).join(', ') || 'no data'));
+  // Recent load and form.
+  const k7 = key(addDays(parse(w.date), -7));
+  const week = workouts.filter(x => x.date > k7 && x.date < w.date);
+  L.push(`LAST 7 DAYS BEFORE: ${week.length} sessions, ${Math.round(week.reduce((a, x) => a + (x.min || 0), 0) / 6) / 10} h, load ${Math.round(week.reduce((a, x) => a + (x.load || 0), 0))}` +
+    (m.ctl != null ? `. Fitness ${Math.round(m.ctl)}, fatigue ${Math.round(m.atl)}, form ${Math.round(m.ctl - m.atl)}` : ''));
+  // Same sport recently, for comparison.
+  const same = workouts.filter(x => x.id !== w.id && x.date < w.date && x.date >= key(addDays(parse(w.date), -42)) && sportOf(x) === sport).slice(0, 5);
+  if (same.length) L.push('Recent ' + sport.toLowerCase() + ' sessions: ' + same.map(x => `${x.date} ${x.name} ${[x.min && x.min + ' min', x.km && x.km + ' km', x.hr && 'HR ' + x.hr, x.np && 'NP ' + Math.round(x.np) + ' W', x.load && 'load ' + Math.round(x.load)].filter(Boolean).join(' ')}`).join('; '));
+  // What's next.
+  if (plan) {
+    const next = plan.days.filter(d => d.date > w.date).slice(0, 3);
+    if (next.length) L.push('NEXT PLANNED: ' + next.map(d => `${d.date} ${d.title}${d.type !== 'rest' ? ` (${d.min} min${d.intensity ? ', ' + d.intensity : ''})` : ''}`).join('; '));
+  }
+  return L.join('\n');
+}
+
+// A review copied back from Pulse Coach ("Copy review for Pulse"). Returns null if the text isn't one.
+export function readCoachReview(text) {
+  let o;
+  try { const s = String(text || ''); o = JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch { return null; }
+  if (!o || o.pulseReview !== 1 || !o.headline) return null;
+  const str = v => String(v || '').slice(0, 2000), list = v => (Array.isArray(v) ? v.map(String).slice(0, 6) : []);
+  return { id: str(o.pulseId || o.id), date: str(o.date), title: str(o.title), headline: str(o.headline), rating: Math.max(1, Math.min(5, Math.round(+o.rating || 3))), summary: str(o.summary),
+    execution: str(o.execution), intensity: str(o.intensity), recovery: str(o.recovery), wentWell: list(o.wentWell), toImprove: list(o.toImprove), fuelling: str(o.fuelling), next: str(o.next), planChange: /^(none|n\/a|no( change)?s?( needed)?\.?)$/i.test(str(o.planChange)) ? '' : str(o.planChange), t: Date.now() };
 }

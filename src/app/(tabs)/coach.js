@@ -5,6 +5,7 @@ import { Linking, Text, TextInput, View } from 'react-native';
 import { copy, paste } from '../../lib/clipboard';
 import { useData } from '../../lib/store';
 import { COACH_URL, coachExport } from '../../lib/coachplan';
+import { readCoachReview } from '../../lib/review';
 import { addDays, fmtDay, key } from '../../lib/dates';
 import { Button, C, Card, H2, H3, Row, Screen, Small, s } from '../../components/ui';
 
@@ -15,7 +16,7 @@ function Note({ msg, at }) {
 }
 
 export default function Coach() {
-  const { data, metrics, workouts, importPlan, removePlan, creds, sync, runSync, sendToGarmin } = useData();
+  const { data, metrics, workouts, importPlan, removePlan, creds, sync, runSync, sendToGarmin, saveCoachReview } = useData();
   const [garmin, setGarmin] = useState(null); // { busy } or { ok, text }
   const doGarmin = async () => {
     setGarmin({ busy: true });
@@ -43,6 +44,14 @@ export default function Coach() {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const doImport = t => {
+    // A session review pasted here instead of on the session: file it with that session.
+    const rvw = readCoachReview(t);
+    if (rvw) {
+      const w = workouts.find(x => x.id === rvw.id) || workouts.find(x => x.date === rvw.date && x.name === rvw.title);
+      if (!w) return setMsg({ at: 'import', ok: false, text: `That’s a session review (${rvw.title}, ${rvw.date}), but the session isn’t in your log. Sync in Log, then paste it on the session.` });
+      saveCoachReview(w.id, rvw); setText('');
+      return setMsg({ at: 'import', ok: true, text: `Coach’s review saved with ${w.name} (${fmtDay(w.date)}). Open it from Log.` });
+    }
     try {
       const p = importPlan(t);
       setText('');

@@ -44,7 +44,7 @@ export default function Log() {
             <H3>{w.name}</H3>
             <Small>{fmtDay(w.date)} · {summary(w)}</Small>
             {w.note ? <Text style={{ fontSize: 14, color: C.ink }}>{w.note}</Text> : null}
-            <Small style={{ fontSize: 12, color: data.feel?.[w.id] ? C.mute : C.coral }}>{w.source === 'intervals' ? 'from intervals.icu · ' : ''}{data.feel?.[w.id]?.rpe ? `felt ${data.feel[w.id].rpe}/10 · see review ›` : 'Review this session ›'}</Small>
+            <Small style={{ fontSize: 12, color: data.feel?.[w.id] ? C.mute : C.coral }}>{w.source === 'intervals' ? 'from intervals.icu · ' : ''}{data.coachReviews?.[w.id] ? `coach ${'★'.repeat(data.coachReviews[w.id].rating)} · see review ›` : data.feel?.[w.id]?.rpe ? `felt ${data.feel[w.id].rpe}/10 · see review ›` : 'Review this session ›'}</Small>
           </Pressable>
           {w.source !== 'intervals' && (
             <Pressable onPress={() => remove(w)} accessibilityLabel={`Delete ${w.name}`} hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
