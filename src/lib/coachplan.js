@@ -7,6 +7,7 @@ import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 import { RACES, fmtTime, predictions, raceReadiness, zoneTotals } from './performance';
 import { compareSession, plannedFor } from './compliance';
+import { repNotes, techParts } from './laps';
 
 // The Pulse Coach page in Claude.
 export const COACH_URL = 'https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt';
@@ -218,11 +219,45 @@ function summaryLines(metrics, list, from, to) {
 }
 
 // A summary of the last 8 weeks to paste into Pulse Coach, for building a plan and for check-ins.
-export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null) {
+// This week (the last 7 days) against the 7 days before: the numbers a Sunday check-in turns on.
+function weekLines(metrics, workouts, plan, food, now) {
+  const span = (a, b) => { const ks = []; for (let d = addDays(now, -b); d <= addDays(now, -a); d = addDays(d, 1)) ks.push(key(d)); return ks; };
+  const avg = (ks, f) => { const v = ks.map(f).filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+  const one = v => (v == null ? '–' : Math.round(v * 10) / 10);
+  const week = ks => {
+    const ws = workouts.filter(w => ks.includes(w.date));
+    const planned = plan ? plan.days.filter(d => ks.includes(d.date) && d.type !== 'rest') : [];
+    const scores = ws.map(w => { const pd = plan ? plannedFor(plan, w, workouts) : null; return pd ? compareSession(pd, w)?.score : null; }).filter(x => x != null);
+    const eaten = ks.filter(k => food[k]?.length).map(k => food[k].reduce((a, e) => ({ kcal: a.kcal + (+e.kcal || 0), protein: a.protein + (+e.protein || 0) }), { kcal: 0, protein: 0 }));
+    return {
+      done: ws.length, planned: planned.length, hit: planned.filter(d => ws.some(w => w.date === d.date)).length,
+      match: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
+      hours: ws.reduce((a, w) => a + (w.min || 0), 0) / 60, load: ws.reduce((a, w) => a + (w.load || 0), 0),
+      weight: avg(ks, k => metrics[k]?.weight), sleep: avg(ks, k => metrics[k]?.sleep), hrv: avg(ks, k => metrics[k]?.hrv), rhr: avg(ks, k => metrics[k]?.rhr),
+      kcal: eaten.length ? eaten.reduce((a, e) => a + e.kcal, 0) / eaten.length : null, protein: eaten.length ? eaten.reduce((a, e) => a + e.protein, 0) / eaten.length : null, fedDays: eaten.length,
+    };
+  };
+  const a = week(span(0, 6)), b = week(span(7, 13));
+  const row = (label, f, u = '') => `${label}: ${f(a)}${u} (week before ${f(b)}${u})`;
+  const L = ['', 'THIS WEEK (last 7 days) VS THE WEEK BEFORE'];
+  L.push(row('Sessions', w => `${w.done}${w.planned ? `, ${w.hit} of ${w.planned} planned days done` : ''}`));
+  L.push(row('Average plan match', w => (w.match == null ? '–' : w.match + '%')));
+  L.push(row('Training', w => `${one(w.hours)} h, load ${Math.round(w.load)}`));
+  L.push(row('Average weight', w => one(w.weight), ' kg') + (a.weight && b.weight ? `, change ${a.weight - b.weight >= 0 ? '+' : ''}${one(a.weight - b.weight)} kg (${one(((a.weight - b.weight) / b.weight) * 100)}%)` : ''));
+  L.push(row('Average sleep', w => one(w.sleep), ' h'));
+  L.push(row('Average HRV', w => one(w.hrv), ' ms'));
+  L.push(row('Average resting HR', w => one(w.rhr), ' bpm'));
+  L.push(row('Food logged', w => (w.fedDays ? `${w.fedDays} days, average ${Math.round(w.kcal)} kcal and ${Math.round(w.protein)} g protein` : 'none')));
+  const t = plan?.nutrition?.trainingDay;
+  if (t?.kcal) L.push(`Plan targets on training days: ${t.kcal} kcal, ${t.protein ?? '?'} g protein`);
+  return L;
+}
+
+export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {} } = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));
@@ -251,6 +286,12 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
     const fl = feel[w.id];
     if (fl?.rpe && !w.rpe) s += ` felt ${fl.rpe}/10`;
     if (fl?.note) s += ` · athlete's note: "${fl.note}"`;
+    const tp = techParts(w, sportOf(w));
+    if (tp.length) s += ` · ${tp.join(', ')}`;
+    const rn = laps[w.id]?.list?.length ? repNotes(laps[w.id].list, sportOf(w)) : [];
+    if (rn.length) s += ` · reps: ${rn.join('; ')}`;
+    const cr = reviews[w.id];
+    if (cr) s += ` · coach's review ${cr.rating}/5: ${cr.headline}${cr.planChange ? ` (suggested change: ${cr.planChange})` : ''}`;
     if (w.sets?.length) {
       const by = {};
       for (const x of w.sets) (by[x.ex] = by[x.ex] || []).push(`${x.w}×${x.r}`);
@@ -290,6 +331,12 @@ export function checkinDue(plan, date) {
   const since = Math.floor((Date.now() - (plan.updated || plan.imported)) / 86400000);
   if (date > plan.end) return 'Your coach’s plan has finished. Check in to get the next block.';
   if (key(addDays(parse(date), 3)) >= plan.end) return `Your plan ends ${plan.end === date ? 'today' : 'in a few days'}. Check in so your coach can plan what’s next.`;
+  // Sundays (or Monday, if Sunday was missed): plan the coming week.
+  const dow = parse(date).getDay(), upd = plan.updated || plan.imported || 0;
+  const sunday = key(addDays(parse(date), dow === 1 ? -1 : 0));
+  if ((dow === 0 || dow === 1) && upd < parse(sunday).getTime() - 86400000 / 2) return dow === 0
+    ? 'It’s Sunday: time to plan next week. Your coach looks at this week’s sessions, its reviews, your reps, weigh-ins, sleep and recovery, then sets up Monday to Sunday.'
+    : 'You missed Sunday’s check-in. Do it now so your coach can set up this week from how last week went.';
   if (since >= 7) return `It’s been ${since} days since your plan was updated. Check in so your coach can adjust it to how training is going.`;
   return null;
 }

@@ -36,7 +36,7 @@ function CheckinCard({ why }) {
   const { metrics, workouts, data } = useData();
   const [done, setDone] = useState(null);
   const send = async () => {
-    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food, data.feel, data.race)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food, data.feel, data.race, { reviews: data.coachReviews, laps: data.laps })); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { router.push('/coach'); }
   };
   return (
