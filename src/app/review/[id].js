@@ -12,6 +12,7 @@ import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { LapsCard } from '../../components/Laps';
+import { techParts } from '../../lib/laps';
 import { compareSession, plannedFor } from '../../lib/compliance';
 
 function Sec({ t, children }) {
@@ -60,7 +61,7 @@ export default function Review() {
   const [msg, setMsg] = useState(null);
   const [shown, setShown] = useState(null);
   const laps = data.laps?.[id];
-  useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadLaps(id); }, [id, w?.source, w?.type, loadLaps]);
+  useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadLaps(id, false, w.sport); }, [id, w?.source, w?.type, w?.sport, loadLaps]);
   if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
 
   const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
@@ -99,6 +100,11 @@ export default function Review() {
       {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
       {!cmp && data.coachPlan && <Small style={{ marginTop: 12 }}>Not matched to a planned session: counted as extra training.</Small>}
 
+      {techParts(w, sportOf(w)).length > 0 && (<>
+        <H2>{sportOf(w) === 'Swim' ? 'Stroke' : 'Cadence'}</H2>
+        <Card><Text style={{ color: C.ink, fontSize: 16, fontWeight: '600' }}>{techParts(w, sportOf(w)).join(' · ')}</Text></Card>
+      </>)}
+
       {(w.hrZ || w.pwrZ || w.paceZ || w.np) && (<>
         <H2>Zones</H2>
         <Card>
@@ -117,7 +123,7 @@ export default function Review() {
         <Card>
           {laps?.list?.length ? <LapsCard list={laps.list} sport={sportOf(w)} />
             : <Small>{!creds ? 'Connect intervals.icu (Log tab) to see each rep and lap.' : !laps ? 'Getting your laps from intervals.icu…' : laps.err ? `Couldn’t get the laps: ${laps.err}` : 'intervals.icu has no laps or reps for this session. Lap your watch during intervals (or use a structured workout) and they’ll show here.'}</Small>}
-          {laps && creds && <Button kind="ghost" title="Refresh laps" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => loadLaps(id, true)} />}
+          {laps && creds && <Button kind="ghost" title="Refresh laps" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => loadLaps(id, true, w.sport)} />}
         </Card>
       </>)}
 

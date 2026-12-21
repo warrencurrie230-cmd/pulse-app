@@ -111,10 +111,10 @@ export function DataProvider({ children }) {
       setWeather: patch => { update(d => ({ weather: { ...(d.weather || EMPTY.weather), ...patch } })); if (patch.home) refreshWeather(patch.home, true, null); },
       setRace: race => update(() => ({ race })),
       // Reps and laps of one intervals.icu session, fetched once and kept.
-      loadLaps: async (id, force) => {
+      loadLaps: async (id, force, sport) => {
         if (!creds || !String(id).startsWith('icu-') || lapsBusy.has(id) || (!force && data.laps?.[id])) return;
         lapsBusy.add(id);
-        try { const list = await getLaps(creds, id); update(d => ({ laps: { ...(d.laps || {}), [id]: { list, t: Date.now() } } })); }
+        try { const list = await getLaps(creds, id, sport); update(d => ({ laps: { ...(d.laps || {}), [id]: { list, t: Date.now() } } })); }
         catch (e) { update(d => ({ laps: { ...(d.laps || {}), [id]: { list: [], t: Date.now(), err: e.message } } })); }
         finally { lapsBusy.delete(id); }
       },

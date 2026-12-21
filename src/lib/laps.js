@@ -12,7 +12,20 @@ export function lapPace(l, sport) {
 const effort = (l, sport) => (sport === 'Bike' && l.w ? -l.w : l.v ? 1 / l.v : null);
 
 const dist = m => (m == null ? null : m >= 1000 ? `${Math.round(m / 100) / 10} km` : `${Math.round(m)} m`);
-export const lapLine = (l, sport) => [dist(l.m), mmss(l.secs), lapPace(l, sport), l.w && `${l.w} W`, l.hr && `HR ${l.hr}${l.maxHr ? `–${Math.round(l.maxHr)}` : ''}`, l.cad && `cadence ${l.cad}`].filter(Boolean).join(' · ');
+// Cadence in the sport's own terms: steps/min running, rpm riding, strokes/min swimming.
+export const CAD_UNIT = { Run: 'spm', Bike: 'rpm', Swim: 'strokes/min' };
+export function techParts(x, sport) {
+  const out = [];
+  if (x.cad) out.push(`${x.cad} ${CAD_UNIT[sport] || 'cadence'}`);
+  if (sport === 'Swim') {
+    if (x.stride) out.push(`${x.stride.toFixed(2)} m/stroke`);
+    const lengths = x.pool && x.m ? Math.round(x.m / x.pool) : null;
+    if (x.strokes && lengths) out.push(`${Math.round(x.strokes / lengths)} strokes/length`);
+    if (x.swolf) out.push(`SWOLF ${x.swolf}`);
+  } else if (sport === 'Run' && x.stride) out.push(`${x.stride.toFixed(2)} m stride`);
+  return out;
+}
+export const lapLine = (l, sport) => [dist(l.m), mmss(l.secs), lapPace(l, sport), l.w && `${l.w} W`, l.hr && `HR ${l.hr}${l.maxHr ? `–${Math.round(l.maxHr)}` : ''}`, ...techParts(l, sport)].filter(Boolean).join(' · ');
 
 // The reps that matter: the ones marked as work, or every lap when nothing is marked.
 export const workReps = list => (list.some(l => l.kind === 'work') ? list.filter(l => l.kind === 'work') : list);
@@ -42,7 +55,12 @@ export function repNotes(list, sport) {
     else if ((first - last) / Math.abs(first) > 0.04) verdict += ', got quicker';
     const hrs = g.map(l => l.hr).filter(Boolean);
     const drift = hrs.length === g.length && hrs[hrs.length - 1] - hrs[0] >= 6 ? `; heart rate rose from ${hrs[0]} to ${hrs[hrs.length - 1]}` : '';
-    notes.push(`${what}: ${shown}${unit} (${verdict}${drift})`);
+    // Cadence or stroke rate changing across the set (a sign of fatigue or a change of technique).
+    const cads = g.map(l => l.cad).filter(Boolean);
+    const cu = CAD_UNIT[sport] || 'cadence';
+    const cd = cads.length === g.length && Math.abs(cads[cads.length - 1] - cads[0]) >= (sport === 'Swim' ? 3 : 4)
+      ? `; ${sport === 'Swim' ? 'stroke rate' : 'cadence'} ${cads[cads.length - 1] < cads[0] ? 'dropped' : 'rose'} from ${cads[0]} to ${cads[cads.length - 1]} ${cu}` : '';
+    notes.push(`${what}: ${shown}${unit} (${verdict}${drift}${cd})`);
   }
   return notes;
 }

@@ -48,15 +48,15 @@ export async function sendWorkouts(creds, items, oldIds = []) {
 
 // The reps and laps of one activity (intervals.icu finds them from your watch's laps and the power, pace or HR).
 // id is intervals.icu's activity id (Pulse stores it as 'icu-' + id). Returns [] if there are none.
-export async function getLaps(creds, id) {
+export async function getLaps(creds, id, sport) {
   const raw = String(id).replace(/^icu-/, '');
   let j = await get(`/activity/${encodeURIComponent(raw)}/intervals`, creds);
   if (!j || !(j.icu_intervals || []).length) { const a = await get(`/activity/${encodeURIComponent(raw)}?intervals=true`, creds); if (a?.icu_intervals?.length) j = a; }
-  return mapLaps(j);
+  return mapLaps(j, sport);
 }
 
-// intervals.icu intervals → { kind: 'work' | 'rest', label, secs, m (metres), v (metres per second), hr, maxHr, w (watts), cad }.
-export function mapLaps(j) {
+// intervals.icu intervals → { kind: 'work' | 'rest', label, secs, m (metres), v (metres per second), hr, maxHr, w (watts), cad, stride, strokes, swolf }.
+export function mapLaps(j, sport) {
   const list = Array.isArray(j) ? j : j?.icu_intervals || [];
   return list.map(x => {
     const secs = n(x.moving_time) ?? n(x.elapsed_time) ?? (n(x.end_time) != null && n(x.start_time) != null ? x.end_time - x.start_time : null);
@@ -67,7 +67,8 @@ export function mapLaps(j) {
       label: x.label || null, secs, m: m != null ? Math.round(m) : null,
       v: n(x.average_speed) || (m && secs ? m / secs : null),
       hr: n(x.average_heartrate) && Math.round(x.average_heartrate), maxHr: n(x.max_heartrate),
-      w: n(x.average_watts) && Math.round(x.average_watts), cad: n(x.average_cadence) && Math.round(x.average_cadence),
+      w: n(x.average_watts) && Math.round(x.average_watts),
+      ...technique(x, sport),
     };
   }).filter(x => x.secs > 0);
 }
@@ -80,6 +81,25 @@ export async function testConnection(creds) {
 
 const n = v => (v == null || v === '' || isNaN(+v) ? null : +v);
 const r1 = v => (v == null ? null : Math.round(v * 10) / 10);
+
+// Cadence and stroke data, under whichever names intervals.icu uses for them.
+// cad: runs in steps/min, rides in rpm, swims in strokes/min. stride: metres per step or per stroke.
+const pick = (o, ...ks) => { for (const k of ks) if (n(o[k]) != null && +o[k] > 0) return +o[k]; return null; };
+function technique(o, sport) {
+  let cad = pick(o, 'average_cadence', 'icu_average_cadence', 'average_stroke_rate', 'stroke_rate');
+  if (cad != null && /run|walk|hike/i.test(sport || '') && cad < 120) cad *= 2; // some watches count one foot only
+  const strokes = pick(o, 'total_strokes', 'strokes', 'icu_strokes');
+  const m = n(o.distance);
+  let stride = pick(o, 'average_stride', 'icu_average_stride', 'distance_per_stroke');
+  if (!stride && strokes && m && /swim/i.test(sport || '')) stride = m / strokes;
+  return {
+    cad: cad != null ? Math.round(cad) : null,
+    stride: stride != null ? Math.round(stride * 100) / 100 : null,
+    strokes: strokes != null ? Math.round(strokes) : null,
+    swolf: pick(o, 'average_swolf', 'swolf', 'icu_swolf') && Math.round(pick(o, 'average_swolf', 'swolf', 'icu_swolf')),
+    pool: pick(o, 'pool_length', 'icu_pool_length'),
+  };
+}
 
 // One intervals.icu wellness row → the fields this app uses.
 // Fields intervals.icu doesn't send stay empty.
@@ -128,6 +148,7 @@ export function mapActivity(a) {
     ftp: n(a.icu_ftp), watts: n(a.icu_average_watts) ?? n(a.average_watts), np: n(a.icu_weighted_avg_watts),
     ifac: n(a.icu_intensity), eftp: n(a.icu_eftp) ?? n(a.icu_pm_ftp),
     maxHr: n(a.max_heartrate), elev: n(a.total_elevation_gain),
+    ...technique(a, a.type),
   };
 }
 // Zone times come as plain seconds, or as { id: 'Z1', secs } (power, which also has a sweet-spot entry we skip).

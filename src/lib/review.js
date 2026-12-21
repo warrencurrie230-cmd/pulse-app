@@ -1,6 +1,6 @@
 // Session reviews: how a session went against the plan, your recent sessions and your recovery,
 // and what to do next. Worked out on the phone; "Ask your coach" sends it to Pulse Coach for a fuller review.
-import { lapsText } from './laps';
+import { lapsText, techParts } from './laps';
 import { addDays, key, parse } from './dates';
 import { baseline, readiness } from './coach';
 import { planDay, sportOf } from './coachplan';
@@ -101,7 +101,7 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps })
   const pace = w.km && w.min ? (sport === 'Bike' ? `${Math.round((w.km / w.min) * 600) / 10} km/h` : sport === 'Swim' ? `${mmss(w.min / (w.km * 10))} /100 m` : `${mmss(w.min / w.km)} /km`) : null;
   L.push(`Session: ${w.name} (${w.sport && w.sport.toLowerCase() !== String(sport).toLowerCase() ? `${sport}, ${w.sport}` : sport})`);
   L.push('Numbers: ' + [w.min && `${w.min} min`, w.km && `${w.km} km`, pace, w.elev && `${Math.round(w.elev)} m climbing`, w.hr && `avg HR ${w.hr}`, w.maxHr && `max HR ${w.maxHr}`,
-    w.watts && `avg ${Math.round(w.watts)} W`, w.np && `normalised ${Math.round(w.np)} W`, w.ifac && `intensity factor ${(w.ifac > 3 ? w.ifac / 100 : w.ifac).toFixed(2)}`, w.ftp && `FTP ${w.ftp} W`, w.load && `training load ${Math.round(w.load)}`].filter(Boolean).join(', '));
+    w.watts && `avg ${Math.round(w.watts)} W`, w.np && `normalised ${Math.round(w.np)} W`, w.ifac && `intensity factor ${(w.ifac > 3 ? w.ifac / 100 : w.ifac).toFixed(2)}`, w.ftp && `FTP ${w.ftp} W`, w.load && `training load ${Math.round(w.load)}`, ...techParts(w, sport)].filter(Boolean).join(', '));
   if (w.sets?.length) L.push('Sets done: ' + Object.entries(w.sets.reduce((a, x) => ((a[x.ex] = a[x.ex] || []).push(`${x.w} kg × ${x.r}`), a), {})).map(([e, v]) => `${e}: ${v.join(', ')}`).join('; '));
   const rpe = f.rpe ?? w.rpe;
   L.push(`How it felt: ${rpe ? `${rpe}/10` : 'not rated'}${f.note ? `. Athlete's note: "${f.note}"` : ''}${w.note ? `. Log note: "${w.note}"` : ''}`);
