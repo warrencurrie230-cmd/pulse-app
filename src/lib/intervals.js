@@ -68,6 +68,7 @@ export function mapWellness(row) {
     kcal: n(row.kcalConsumed),
     ctl: r1(n(row.ctl)), // fitness
     atl: r1(n(row.atl)), // fatigue
+    vo2max: r1(n(row.vo2max)), // from your watch, when it sends one
   };
 }
 
@@ -89,14 +90,42 @@ export function mapActivity(a) {
     hr: n(a.average_heartrate) && Math.round(a.average_heartrate),
     rpe: n(a.icu_rpe) ?? n(a.perceived_exertion),
     load: n(a.icu_training_load),
+    // Time in each zone (seconds, Z1 first) and the zone limits that applied.
+    hrZ: secsList(a.icu_hr_zone_times),
+    pwrZ: secsList(a.icu_zone_times),
+    paceZ: secsList(a.pace_zone_times),
+    hrZones: numList(a.icu_hr_zones), // bpm at the top of each zone
+    pwrZones: numList(a.icu_power_zones), // % of FTP at the top of each zone
+    ftp: n(a.icu_ftp), watts: n(a.icu_average_watts) ?? n(a.average_watts), np: n(a.icu_weighted_avg_watts),
+    ifac: n(a.icu_intensity), eftp: n(a.icu_eftp) ?? n(a.icu_pm_ftp),
+    maxHr: n(a.max_heartrate), elev: n(a.total_elevation_gain),
   };
+}
+// Zone times come as plain seconds, or as { id: 'Z1', secs } (power, which also has a sweet-spot entry we skip).
+function secsList(v) {
+  if (!Array.isArray(v) || !v.length) return null;
+  const out = v.filter(z => !(z && typeof z === 'object' && /^ss$/i.test(z.id || ''))).map(z => Math.round(+(typeof z === 'object' ? z?.secs : z) || 0));
+  return out.some(Boolean) ? out : null;
+}
+const numList = v => (Array.isArray(v) && v.length && v.every(x => typeof x === 'number') ? v : null);
+
+// Your zones and thresholds per sport, from your intervals.icu settings.
+export function mapAthlete(a) {
+  const out = {};
+  for (const s of Array.isArray(a?.sportSettings) ? a.sportSettings : []) {
+    const types = (s.types || []).join(' ');
+    const key = /Ride/.test(types) ? 'bike' : /Run/.test(types) ? 'run' : /Swim/.test(types) ? 'swim' : null;
+    if (!key || out[key]) continue;
+    out[key] = { ftp: n(s.ftp), lthr: n(s.lthr), maxHr: n(s.max_hr), hrZones: numList(s.hr_zones), pwrZones: numList(s.power_zones), thresholdPace: n(s.threshold_pace) };
+  }
+  return out;
 }
 
 // Pulls the last `days` days of wellness and activities.
 export async function pull(creds, oldest, newest) {
   const q = `?oldest=${oldest}&newest=${newest}`;
-  const [wellness, activities] = await Promise.all([get('/wellness' + q, creds), get('/activities' + q, creds)]);
+  const [wellness, activities, athlete] = await Promise.all([get('/wellness' + q, creds), get('/activities' + q, creds), get('', creds).catch(() => null)]);
   const metrics = {};
   for (const row of wellness || []) if (row?.id) metrics[row.id] = mapWellness(row);
-  return { metrics, activities: (activities || []).filter(a => a?.id && a.start_date_local).map(mapActivity) };
+  return { metrics, activities: (activities || []).filter(a => a?.id && a.start_date_local).map(mapActivity), athlete: athlete ? mapAthlete(athlete) : null };
 }

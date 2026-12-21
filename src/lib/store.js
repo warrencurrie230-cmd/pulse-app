@@ -25,7 +25,7 @@ const secure = Platform.OS === 'web'
   ? { get: k => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v), del: k => AsyncStorage.removeItem(k) }
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -50,7 +50,7 @@ export function DataProvider({ children }) {
     try {
       const now = new Date();
       const res = await pull(c, key(addDays(now, -SYNC_DAYS)), key(now));
-      update(d => ({ synced: { ...d.synced, ...res.metrics }, activities: mergeActivities(d.activities, res.activities), lastSync: Date.now() }));
+      update(d => ({ synced: { ...d.synced, ...res.metrics }, activities: mergeActivities(d.activities, res.activities), lastSync: Date.now(), ...(res.athlete ? { athlete: res.athlete } : {}) }));
       setSync({ busy: false, error: null });
       return { ok: true, days: Object.keys(res.metrics).length, activities: res.activities.length };
     } catch (e) {
@@ -108,6 +108,7 @@ export function DataProvider({ children }) {
       ready, metrics, workouts: all, data, creds, sync, wxState,
       refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
       setWeather: patch => { update(d => ({ weather: { ...(d.weather || EMPTY.weather), ...patch } })); if (patch.home) refreshWeather(patch.home, true, null); },
+      setRace: race => update(() => ({ race })),
       saveFeel: (id, f) => update(d => ({ feel: { ...(d.feel || {}), [id]: { ...f, t: Date.now() } } })),
       manualFor: d => data.manual[d] || {},
       saveCheckin: m => update(d => ({ manual: { ...d.manual, [m.date]: m } })),

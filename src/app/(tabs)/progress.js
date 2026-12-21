@@ -1,11 +1,13 @@
 // PROGRESS: weekly report, consistency, body weight, lifting volume, records, fitness and fatigue.
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useData } from '../../lib/store';
 import { addDays, dow, fmtDay, key } from '../../lib/dates';
 import { router } from 'expo-router';
 import { Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
 import { WeeklyReport } from '../../components/WeeklyReport';
 import { Chart } from '../../components/graphics';
+import { RaceCard } from '../../components/Performance';
+import { fitnessForecast, raceReadiness } from '../../lib/performance';
 
 const series = (metrics, field, days) => Array.from({ length: days }, (_, i) => { const k = key(addDays(new Date(), i - days + 1)); return { k, v: metrics[k]?.[field] ?? null }; });
 
@@ -14,7 +16,10 @@ function Stat({ v, label }) {
 }
 
 export default function Progress() {
-  const { workouts, metrics } = useData();
+  const { workouts, metrics, data } = useData();
+  const race = data.race && data.race.date >= key(new Date()) ? data.race : null;
+  const rr = race ? raceReadiness(race, metrics, workouts, data.coachPlan) : null;
+  const fc = fitnessForecast(metrics, workouts, data.coachPlan, race?.date);
   const now = new Date(), wk0 = addDays(now, -dow(now));
   const weeks = Array.from({ length: 6 }, (_, i) => {
     const a = addDays(wk0, -7 * (5 - i)), ka = key(a), kb = key(addDays(a, 7));
@@ -32,7 +37,18 @@ export default function Progress() {
 
   return (
     <Screen title="Progress">
-      <H2 style={{ marginTop: 8 }}>Weekly report</H2>
+      <H2 style={{ marginTop: 8 }}>Performance</H2>
+      <RaceCard rr={rr} race={race} />
+      <Pressable onPress={() => router.push('/performance')} accessibilityRole="button" style={{ backgroundColor: C.plum, borderRadius: 18, padding: 16, marginTop: 10 }}>
+        <Row style={{ flexWrap: 'nowrap' }}>
+          {[['Fitness', fc?.now.ctl], ['Fatigue', fc?.now.atl], ['Form', fc?.now.tsb]].map(([l, v]) => (
+            <View key={l} style={{ flex: 1 }}><Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>{v != null ? Math.round(v) : '–'}</Text><Text style={{ color: '#fff', opacity: 0.8, fontSize: 13 }}>{l}</Text></View>
+          ))}
+        </Row>
+        <Text style={{ color: '#fff', marginTop: 10, fontWeight: '600' }}>Zones, predicted race times and fitness forecast ›</Text>
+      </Pressable>
+
+      <H2>Weekly report</H2>
       <WeeklyReport />
       <Button kind="ghost" title="See every activity in Log" style={{ marginTop: 10 }} onPress={() => router.push('/log')} />
 

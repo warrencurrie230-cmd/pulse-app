@@ -11,6 +11,8 @@ import { Bar, Button, C, Card, H2, Row, Screen, Small } from '../../components/u
 import { Icon, Ring } from '../../components/graphics';
 import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 import { TodayWeather } from '../../components/Weather';
+import { RaceCard } from '../../components/Performance';
+import { raceReadiness } from '../../lib/performance';
 
 function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
   let delta = <Text style={{ color: C.mute }}>—</Text>;
@@ -34,7 +36,7 @@ function CheckinCard({ why }) {
   const { metrics, workouts, data } = useData();
   const [done, setDone] = useState(null);
   const send = async () => {
-    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food, data.feel)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food, data.feel, data.race)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { router.push('/coach'); }
   };
   return (
@@ -121,6 +123,7 @@ export default function Today() {
       </View>
 
       {due && <CheckinCard why={due} />}
+      {data.race && data.race.date >= k && <RaceCard race={data.race} rr={raceReadiness(data.race, metrics, workouts, data.coachPlan)} />}
       {(() => {
         // Your latest session from today or yesterday that you haven't reviewed yet.
         const last = workouts.find(w => w.date >= key(addDays(new Date(), -1)) && !data.feel?.[w.id]);

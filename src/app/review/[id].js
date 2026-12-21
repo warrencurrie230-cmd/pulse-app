@@ -9,6 +9,7 @@ import { summary } from '../../lib/coach';
 import { copy } from '../../lib/clipboard';
 import { fmtDay } from '../../lib/dates';
 import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
+import { ZoneBar } from '../../components/Performance';
 
 const MARK = { good: ['✓', C.go], warn: ['!', C.mid], info: ['•', C.mute] };
 const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
@@ -40,6 +41,17 @@ export default function Review() {
       <Small>{fmtDay(w.date)}</Small>
       <H3 style={{ fontSize: 22 }}>{w.name}</H3>
       <Small>{summary(w)}</Small>
+
+      {(w.hrZ || w.pwrZ || w.np) && (<>
+        <H2>Zones</H2>
+        <Card>
+          {(w.np || w.watts) && <Small style={{ marginBottom: 8 }}>{[w.watts && `avg ${Math.round(w.watts)} W`, w.np && `normalised ${Math.round(w.np)} W`, w.ifac && `intensity ${(w.ifac > 3 ? w.ifac / 100 : w.ifac).toFixed(2)}`, w.ftp && `FTP ${w.ftp} W`, w.maxHr && `max HR ${w.maxHr}`].filter(Boolean).join(' · ')}</Small>}
+          {w.hrZ && (<><Text style={{ fontWeight: '700', color: C.ink, marginBottom: 6 }}>Heart rate</Text>
+            <ZoneBar compact field="hrZ" z={{ secs: w.hrZ, all: w.hrZ.reduce((a, b) => a + b, 0), n: 1, limits: w.hrZones }} /></>)}
+          {w.pwrZ && (<><Text style={{ fontWeight: '700', color: C.ink, marginTop: 12, marginBottom: 6 }}>Power</Text>
+            <ZoneBar compact field="pwrZ" z={{ secs: w.pwrZ, all: w.pwrZ.reduce((a, b) => a + b, 0), n: 1, limits: w.pwrZones, ftp: w.ftp }} /></>)}
+        </Card>
+      </>)}
 
       <H2>How did it feel?</H2>
       <Card>

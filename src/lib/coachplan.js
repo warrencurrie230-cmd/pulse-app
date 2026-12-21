@@ -5,6 +5,7 @@
 import { addDays, key, parse } from './dates';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
+import { RACES, fmtTime, predictions, raceReadiness, zoneTotals } from './performance';
 
 // The Pulse Coach page in Claude.
 export const COACH_URL = 'https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt';
@@ -157,6 +158,24 @@ export function sportOf(w) {
 }
 const paceTxt = (min, km, per) => { const p = (min / km) * per; return `${Math.floor(p)}:${String(Math.round((p % 1) * 60)).padStart(2, '0')}`; };
 
+// Race, readiness, predictions and time in zones (last 4 weeks).
+function performanceLines(metrics, workouts, plan, race, today) {
+  const out = [];
+  if (race && race.date >= today && RACES[race.kind]) {
+    const rr = raceReadiness(race, metrics, workouts, plan);
+    out.push(`Target race: ${race.name ? race.name + ', ' : ''}${RACES[race.kind].label} on ${race.date}${rr ? ` (race readiness ${rr.score}/100: ${rr.parts.map(p => `${p.key.toLowerCase()} ${p.score}`).join(', ')})` : ''}`);
+  }
+  const pr = predictions(metrics, workouts);
+  const runs = pr.run.filter(r => r.vo2 || r.recent).map(r => `${r.label} ${[r.vo2 && fmtTime(r.vo2) + ' (VO2 max ' + pr.vo2 + ')', r.recent && fmtTime(r.recent) + ' (recent runs)'].filter(Boolean).join(' / ')}`);
+  if (runs.length) out.push('Predicted run times: ' + runs.join('; '));
+  const from = key(addDays(parse(today), -27));
+  for (const [f, name] of [['hrZ', 'HR'], ['pwrZ', 'Power (bike)']]) {
+    const z = zoneTotals(workouts, from, today, f);
+    if (z.all) out.push(`Time in ${name} zones, last 4 weeks: ` + z.secs.map((s, i) => `Z${i + 1} ${Math.round((s / z.all) * 100)}%`).join(', '));
+  }
+  return out;
+}
+
 // The headline numbers a coach needs before planning: fitness, recovery baselines, what you do and how fast, and your best lifts.
 function summaryLines(metrics, list, from, to) {
   const out = ['SUMMARY'];
@@ -198,11 +217,11 @@ function summaryLines(metrics, list, from, to) {
 }
 
 // A summary of the last 8 weeks to paste into Pulse Coach, for building a plan and for check-ins.
-export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}) {
+export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));

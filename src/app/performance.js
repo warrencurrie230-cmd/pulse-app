@@ -1,0 +1,178 @@
+// PERFORMANCE: race readiness, fitness forecast, predicted race times, time in zones and your thresholds.
+import { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useData } from '../lib/store';
+import { addDays, fmtDay, key, parse, today } from '../lib/dates';
+import { RACES, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
+import { FitnessChart, ZoneBar } from '../components/Performance';
+import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
+
+function Chip({ on, label, onPress }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
+      style={{ paddingHorizontal: 12, minHeight: 36, justifyContent: 'center', borderRadius: 999, backgroundColor: on ? C.plum : C.bg, borderWidth: 1.5, borderColor: on ? C.plum : C.line }}>
+      <Text style={{ color: on ? '#fff' : C.ink, fontWeight: '600', fontSize: 14 }}>{label}</Text>
+    </Pressable>
+  );
+}
+const Num = ({ v, label, color = C.ink }) => (
+  <View style={{ flex: 1 }}><Text style={{ fontSize: 24, fontWeight: '800', color }}>{v ?? '–'}</Text><Small style={{ fontSize: 12 }}>{label}</Small></View>
+);
+
+function RaceEditor({ race, onSave, onCancel }) {
+  const [f, setF] = useState({ name: race?.name || '', date: race?.date || '', kind: race?.kind || 'olympic' });
+  const [err, setErr] = useState(null);
+  const save = () => {
+    const d = f.date.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(parse(d))) return setErr('Type the date as year-month-day, e.g. 2027-03-14.');
+    if (d < today()) return setErr('That date has passed. Pick an upcoming race.');
+    onSave({ name: f.name.trim(), date: d, kind: f.kind });
+  };
+  return (
+    <Card>
+      <H3>Your next race</H3>
+      <Small style={{ marginTop: 8 }}>Type of race</Small>
+      <Row style={{ marginTop: 6 }}>{Object.entries(RACES).map(([k, r]) => <Chip key={k} label={r.label} on={f.kind === k} onPress={() => setF(x => ({ ...x, kind: k }))} />)}</Row>
+      <Field label="Race name (optional)" value={f.name} onChangeText={v => setF(x => ({ ...x, name: v }))} placeholder="e.g. Bay Triathlon" style={{ marginTop: 12, minWidth: 0 }} />
+      <Field label="Date (year-month-day)" value={f.date} onChangeText={v => setF(x => ({ ...x, date: v }))} placeholder={key(addDays(new Date(), 70))} style={{ marginTop: 10, minWidth: 0 }} />
+      {err && <Text style={{ color: C.low, marginTop: 8 }}>{err}</Text>}
+      <Row style={{ marginTop: 12 }}>
+        <Button title="Save race" onPress={save} />
+        {onCancel && <Button kind="ghost" title="Cancel" onPress={onCancel} />}
+      </Row>
+    </Card>
+  );
+}
+
+export default function Performance() {
+  const { data, metrics, workouts, setRace } = useData();
+  const race = data.race && data.race.date >= today() ? data.race : null;
+  const [editing, setEditing] = useState(false);
+  const [span, setSpan] = useState(28);
+  const [sport, setSport] = useState(null);
+  const rr = race ? raceReadiness(race, metrics, workouts, data.coachPlan) : null;
+  const fc = fitnessForecast(metrics, workouts, data.coachPlan, race?.date);
+  const pr = predictions(metrics, workouts);
+  const from = key(addDays(new Date(), -span + 1)), to = today();
+  const hr = zoneTotals(workouts, from, to, 'hrZ', sport);
+  const pw = zoneTotals(workouts, from, to, 'pwrZ', sport === 'bike' || !sport ? 'bike' : sport);
+  const split = intensitySplit(hr);
+  const ath = data.athlete || {};
+  const latest = workouts.find(w => w.ftp || w.eftp);
+  const ftp = ath.bike?.ftp || latest?.ftp;
+  const runRows = pr.run.filter(r => r.vo2 || r.recent), swimRows = pr.swim.filter(r => r.recent), bikeRows = pr.bike.filter(r => r.recent);
+  const noZones = !workouts.some(w => w.hrZ || w.pwrZ);
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+      <H2 style={{ marginTop: 0 }}>Race readiness</H2>
+      {(!race || editing) ? (
+        <RaceEditor race={data.race} onSave={r => { setRace(r); setEditing(false); }} onCancel={race ? () => setEditing(false) : null} />
+      ) : rr && (
+        <Card>
+          <Row style={{ flexWrap: 'nowrap', justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <H3>{race.name || rr.R.label}</H3>
+              <Small>{rr.R.label} · {fmtDay(race.date)} · {rr.daysTo === 0 ? 'today!' : `${rr.daysTo} days to go`}</Small>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink }}>{rr.score}</Text>
+              <Text style={{ color: C[rr.lvl], fontWeight: '700', fontSize: 13 }}>{rr.lvl === 'go' ? 'On track' : rr.lvl === 'mid' ? 'Getting there' : 'Work to do'}</Text>
+            </View>
+          </Row>
+          {rr.parts.map(p => (
+            <View key={p.key} style={{ marginTop: 10 }}>
+              <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '600', color: C.ink }}>{p.key}</Text><Text style={{ color: C.ink, fontVariant: ['tabular-nums'] }}>{p.score}/100</Text></Row>
+              <View style={{ height: 8, backgroundColor: C.line, borderRadius: 4, marginTop: 4 }}><View style={{ height: 8, width: `${p.score}%`, backgroundColor: C.plum, borderRadius: 4 }} /></View>
+              <Small style={{ fontSize: 13, marginTop: 2 }}>{p.text}</Small>
+            </View>
+          ))}
+          <View style={{ marginTop: 12, backgroundColor: C.bg, borderRadius: 12, padding: 10 }}>
+            <Text style={{ fontWeight: '700', color: C.ink }}>Biggest gain</Text>
+            <Text style={{ color: C.ink, marginTop: 2 }}>{rr.tip}</Text>
+          </View>
+          <Button kind="ghost" title="Change race" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setEditing(true)} />
+        </Card>
+      )}
+
+      <H2>Fitness and form</H2>
+      <Card>
+        {!fc ? <Small>Connect intervals.icu to see your fitness. It comes from your training load.</Small> : (<>
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <Num v={Math.round(fc.now.ctl)} label="Fitness" />
+            <Num v={Math.round(fc.now.atl)} label="Fatigue" />
+            <Num v={Math.round(fc.now.tsb)} label="Form" color={fc.now.tsb < -20 ? C.low : fc.now.tsb > 5 ? C.go : C.ink} />
+            {rr?.onDay && <Num v={Math.round(rr.onDay.tsb)} label="Form on race day" />}
+          </Row>
+          <FitnessChart fc={fc} race={race ? { date: race.date, ctl: RACES[race.kind].ctl } : null} />
+          <Small style={{ marginTop: 6 }}>Solid line: your fitness from intervals.icu. Dashed: Pulse’s forecast if you follow {data.coachPlan ? 'your coach’s plan' : 'your recent training'}{data.coachPlan ? `, then about ${fc.recent} load a day after it ends` : ''}. Form = fitness − fatigue: around −10 to −30 while building, +5 to +25 to race well.</Small>
+        </>)}
+      </Card>
+
+      <H2>Predicted race times</H2>
+      <Card>
+        {!runRows.length && !swimRows.length && !bikeRows.length && <Small>Predictions appear once intervals.icu has some runs, rides or swims with distance, or a VO2 max from your watch.</Small>}
+        {runRows.length > 0 && (<>
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <Text style={{ flex: 1, fontWeight: '700', color: C.ink }}>Run</Text>
+            {pr.vo2 && <Text style={{ width: 84, textAlign: 'right', color: C.mute, fontSize: 12 }}>VO2 max {pr.vo2}</Text>}
+            <Text style={{ width: 84, textAlign: 'right', color: C.mute, fontSize: 12 }}>Recent runs</Text>
+          </Row>
+          {runRows.map(r => (
+            <Row key={r.label} style={{ flexWrap: 'nowrap', paddingVertical: 5, borderTopWidth: 1, borderTopColor: C.line }}>
+              <Text style={{ flex: 1, color: C.ink }}>{r.label}</Text>
+              {pr.vo2 && <Text style={{ width: 84, textAlign: 'right', color: C.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{r.vo2 ? fmtTime(r.vo2) : '–'}</Text>}
+              <Text style={{ width: 84, textAlign: 'right', color: C.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{r.recent ? fmtTime(r.recent) : '–'}</Text>
+            </Row>
+          ))}
+        </>)}
+        {[['Bike (outdoor, flat-ish)', bikeRows], ['Swim', swimRows]].map(([t, rows]) => rows.length > 0 && (
+          <View key={t} style={{ marginTop: 14 }}>
+            <Text style={{ fontWeight: '700', color: C.ink }}>{t}</Text>
+            {rows.map(r => (
+              <Row key={r.label} style={{ flexWrap: 'nowrap', paddingVertical: 5, borderTopWidth: 1, borderTopColor: C.line }}>
+                <Text style={{ flex: 1, color: C.ink }}>{r.label}</Text>
+                <Text style={{ color: C.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmtTime(r.recent)}</Text>
+              </Row>
+            ))}
+          </View>
+        ))}
+        <Small style={{ marginTop: 10 }}>Estimates for a well-paced race when rested. “VO2 max” uses your watch’s VO2 max (Daniels’ formula); “recent” scales your best session of the last 12 weeks (Riegel’s formula), so it improves as you train and race.</Small>
+      </Card>
+
+      <H2>Time in zones</H2>
+      <Row>
+        {[[7, '7 days'], [28, '4 weeks'], [56, '8 weeks']].map(([d, l]) => <Chip key={d} label={l} on={span === d} onPress={() => setSpan(d)} />)}
+      </Row>
+      <Row style={{ marginTop: 8 }}>
+        {[[null, 'All'], ['bike', 'Bike'], ['run', 'Run'], ['swim', 'Swim']].map(([s, l]) => <Chip key={l} label={l} on={sport === s} onPress={() => setSport(s)} />)}
+      </Row>
+      <Card style={{ marginTop: 10 }}>
+        {noZones && <Small style={{ marginBottom: 8 }}>Zone times arrive with your next intervals.icu sync (Log → Sync now). Sessions need heart rate or power from your watch or bike.</Small>}
+        <Text style={{ fontWeight: '700', color: C.ink, marginBottom: 6 }}>Heart-rate zones</Text>
+        <ZoneBar z={hr} field="hrZ" />
+        {split && <Small style={{ marginTop: 6 }}>{split.easy}% easy · {split.mid}% moderate · {split.hard}% hard. {split.note}</Small>}
+        {(sport === 'bike' || !sport) && (<>
+          <Text style={{ fontWeight: '700', color: C.ink, marginTop: 16, marginBottom: 6 }}>Power zones (bike)</Text>
+          <ZoneBar z={pw} field="pwrZ" ftp={ftp} />
+        </>)}
+      </Card>
+
+      <H2>Your thresholds</H2>
+      <Card>
+        <Row style={{ flexWrap: 'nowrap' }}>
+          <Num v={ftp} label="FTP (watts)" />
+          <Num v={ath.bike?.lthr || ath.run?.lthr} label="Threshold HR" />
+          <Num v={ath.run?.maxHr || ath.bike?.maxHr} label="Max HR" />
+          <Num v={pr.vo2} label="VO2 max" />
+        </Row>
+        {latest?.eftp && ftp && Math.abs(latest.eftp - ftp) >= 8 && (
+          <Text style={{ color: latest.eftp > ftp ? C.go : C.mid, marginTop: 10 }}>
+            intervals.icu estimates your FTP at {Math.round(latest.eftp)} W from recent rides{latest.eftp > ftp ? ': consider updating it, so your zones stay right.' : '.'}
+          </Text>
+        )}
+        <Small style={{ marginTop: 8 }}>Set in intervals.icu → Settings. Your zones are worked out from these, so keep them current (a test every 6–8 weeks).</Small>
+      </Card>
+    </ScrollView>
+  );
+}

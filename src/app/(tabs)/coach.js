@@ -56,7 +56,7 @@ export default function Coach() {
     setMsg({ at: 'import', ok: false, text: 'Couldn’t read the clipboard. Long-press the box below, tap Paste, then tap Import.' });
   };
   const copyData = async () => {
-    const t = coachExport(metrics, workouts, plan, 56, data.food, data.feel);
+    const t = coachExport(metrics, workouts, plan, 56, data.food, data.feel, data.race);
     try { await copy(t); setShown(null); setMsg({ at: 'copy', ok: true, text: 'Copied your last 8 weeks. Open Pulse Coach and tap Paste in the “Your training data” box: on the Coach tab before building a plan, or on Check-in to update one.' }); }
     catch { setShown(t); setMsg({ at: 'copy', ok: false, text: 'Copying isn’t allowed here. Select the text below and copy it yourself.' }); }
   };
