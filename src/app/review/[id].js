@@ -1,0 +1,84 @@
+// SESSION REVIEW: how it went, how it felt, and what next. Opens after you finish a session.
+import { useState } from 'react';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useData } from '../../lib/store';
+import { reviewSession, reviewText } from '../../lib/review';
+import { COACH_URL } from '../../lib/coachplan';
+import { summary } from '../../lib/coach';
+import { copy } from '../../lib/clipboard';
+import { fmtDay } from '../../lib/dates';
+import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
+
+const MARK = { good: ['✓', C.go], warn: ['!', C.mid], info: ['•', C.mute] };
+const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
+
+export default function Review() {
+  const { id } = useLocalSearchParams();
+  const { workouts, metrics, data, saveFeel } = useData();
+  const w = workouts.find(x => x.id === id);
+  const saved = data.feel?.[id] || {};
+  const [rpe, setRpe] = useState(saved.rpe ?? w?.rpe ?? null);
+  const [note, setNote] = useState(saved.note || '');
+  const [msg, setMsg] = useState(null);
+  const [shown, setShown] = useState(null);
+  if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
+
+  const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
+  const rv = reviewSession(w, { plan: data.coachPlan, metrics, workouts, feel });
+  const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
+  const ask = async () => {
+    saveFeel(id, { rpe, note: note.trim() });
+    const t = reviewText(w, rv, data.coachPlan);
+    try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: on the Coach tab, paste it into the message box and tap Send.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+      <Stack.Screen options={{ title: 'Session review' }} />
+      <Small>{fmtDay(w.date)}</Small>
+      <H3 style={{ fontSize: 22 }}>{w.name}</H3>
+      <Small>{summary(w)}</Small>
+
+      <H2>How did it feel?</H2>
+      <Card>
+        <Row style={{ gap: 6 }}>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+            <Pressable key={n} onPress={() => setRpe(n)} accessibilityRole="button" accessibilityLabel={`Effort ${n} of 10, ${FEEL[n]}`} accessibilityState={{ selected: rpe === n }}
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: rpe === n ? C.plum : C.bg, borderWidth: 1.5, borderColor: rpe === n ? C.plum : C.line }}>
+              <Text style={{ color: rpe === n ? '#fff' : C.ink, fontWeight: '700' }}>{n}</Text>
+            </Pressable>
+          ))}
+        </Row>
+        <Small style={{ marginTop: 6 }}>{rpe ? `${rpe}/10: ${FEEL[rpe]}` : '1 = very easy, 10 = all out'}</Small>
+        <Field label="Notes (legs, niggles, weather, anything)" value={note} onChangeText={setNote} multiline placeholder="e.g. Strong wind on the way back, left knee a bit sore" style={{ marginTop: 12, minWidth: 0 }} />
+        <Button title="Save" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={save} />
+      </Card>
+
+      <H2>{rv.title}</H2>
+      <Card>
+        {rv.points.length === 0 && <Small>Not much to compare yet. Reviews get better as you log more sessions.</Small>}
+        {rv.points.map((p, i) => (
+          <Row key={i} style={{ flexWrap: 'nowrap', alignItems: 'flex-start', marginBottom: 8 }}>
+            <Text style={{ width: 20, color: MARK[p.kind][1], fontWeight: '800' }}>{MARK[p.kind][0]}</Text>
+            <Text style={{ flex: 1, color: C.ink, fontSize: 15, lineHeight: 21 }}>{p.text}</Text>
+          </Row>
+        ))}
+        <View style={{ marginTop: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line }}>
+          <Text style={{ fontWeight: '700', color: C.ink }}>Next</Text>
+          <Text style={{ color: C.ink, marginTop: 4, fontSize: 15, lineHeight: 21 }}>{rv.next}</Text>
+        </View>
+      </Card>
+
+      <H2>Ask your coach</H2>
+      <Card>
+        <Small>For a fuller review, Pulse copies this session and opens Pulse Coach. Paste it into the message box on the Coach tab and tap Send.</Small>
+        <Button title="Copy and open Pulse Coach" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={ask} />
+        {shown && <Text selectable style={[s.input, { marginTop: 10, paddingVertical: 10, fontSize: 13 }]}>{shown}</Text>}
+      </Card>
+      {msg && <Text style={{ color: msg.ok ? C.go : C.low, marginTop: 10, fontSize: 15 }} accessibilityLiveRegion="polite">{msg.text}</Text>}
+      <Button kind="ghost" title="Done" style={{ marginTop: 16, alignSelf: 'flex-start' }} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+    </ScrollView>
+  );
+}

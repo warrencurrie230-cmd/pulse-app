@@ -6,10 +6,11 @@ import { useData } from '../../lib/store';
 import { readiness, baseline } from '../../lib/coach';
 import { COACH_URL, checkinDue, coachExport, sessionFor, todaysNutrition } from '../../lib/coachplan';
 import { copy } from '../../lib/clipboard';
-import { today } from '../../lib/dates';
+import { addDays, key, today } from '../../lib/dates';
 import { Bar, Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
 import { Icon, Ring } from '../../components/graphics';
 import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
+import { TodayWeather } from '../../components/Weather';
 
 function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
   let delta = <Text style={{ color: C.mute }}>—</Text>;
@@ -33,7 +34,7 @@ function CheckinCard({ why }) {
   const { metrics, workouts, data } = useData();
   const [done, setDone] = useState(null);
   const send = async () => {
-    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
+    try { await copy(coachExport(metrics, workouts, data.coachPlan, 56, data.food, data.feel)); setDone('Copied. Opening Pulse Coach: go to Check-in and tap Paste.'); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { router.push('/coach'); }
   };
   return (
@@ -120,10 +121,22 @@ export default function Today() {
       </View>
 
       {due && <CheckinCard why={due} />}
+      {(() => {
+        // Your latest session from today or yesterday that you haven't reviewed yet.
+        const last = workouts.find(w => w.date >= key(addDays(new Date(), -1)) && !data.feel?.[w.id]);
+        return last ? (
+          <Pressable onPress={() => router.push(`/review/${last.id}`)} accessibilityRole="button"
+            style={{ backgroundColor: C.card, borderRadius: 18, padding: 16, marginTop: 12, borderLeftWidth: 5, borderLeftColor: C.go }}>
+            <Text style={{ fontWeight: '800', fontSize: 17, color: C.ink }}>How did {last.name} go?</Text>
+            <Small style={{ marginTop: 4 }}>Rate how it felt and see your review ›</Small>
+          </Pressable>
+        ) : null;
+      })()}
 
       <H2>Today’s session</H2>
       <WorkoutCard id={sess.id} t={sess.t} r={r} k={k} workouts={workouts}
         note={coachNote(sess)} />
+      <TodayWeather sess={sess} />
       {rules.length > 0 && (
         <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 10 }}>
           <Text style={{ fontWeight: '700', color: C[r.lvl] }}>Your coach’s rules for a day like today</Text>

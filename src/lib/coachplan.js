@@ -146,7 +146,7 @@ export function todaysNutrition(plan, date) {
 }
 
 // Group sports into the names a coach thinks in.
-function sportOf(w) {
+export function sportOf(w) {
   const s = String(w.sport || '').toLowerCase(), n = String(w.name || '').toLowerCase();
   if (/swim/.test(s) || /swim|pool/.test(n)) return 'Swim';
   if (/ride|bike|cycl/.test(s) || /ride|bike|cycl|zwift|trainer/.test(n)) return 'Bike';
@@ -198,7 +198,7 @@ function summaryLines(metrics, list, from, to) {
 }
 
 // A summary of the last 8 weeks to paste into Pulse Coach, for building a plan and for check-ins.
-export function coachExport(metrics, workouts, plan, days = 56, food = {}) {
+export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
@@ -225,6 +225,9 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}) {
     if (w.rpe) s += `, RPE ${w.rpe}`;
     if (w.load) s += `, load ${Math.round(w.load)}`;
     s += ')';
+    const fl = feel[w.id];
+    if (fl?.rpe && !w.rpe) s += ` felt ${fl.rpe}/10`;
+    if (fl?.note) s += ` · athlete's note: "${fl.note}"`;
     if (w.sets?.length) {
       const by = {};
       for (const x of w.sets) (by[x.ex] = by[x.ex] || []).push(`${x.w}×${x.r}`);

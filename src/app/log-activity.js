@@ -15,9 +15,10 @@ export default function LogActivity() {
   const set = k => t => setF(v => ({ ...v, [k]: t }));
 
   const save = () => {
-    saveWorkout({ id: Date.now().toString(36), t: Date.now(), date: today(), name: f.name.trim() || 'Activity', type: f.type,
+    const id = Date.now().toString(36);
+    saveWorkout({ id, t: Date.now(), date: today(), name: f.name.trim() || 'Activity', type: f.type,
       min: num(f.min), km: num(f.km), hr: num(f.hr), rpe: num(f.rpe), note: f.note.trim() });
-    router.back();
+    router.replace(`/review/${id}`);
   };
 
   return (

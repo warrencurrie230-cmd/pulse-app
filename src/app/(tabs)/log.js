@@ -40,12 +40,12 @@ export default function Log() {
       {workouts.length === 0 && <Small>Nothing logged yet. Start a workout from Today or Train, or connect intervals.icu in Settings.</Small>}
       {workouts.slice(0, 200).map(w => (
         <View key={w.id} style={{ backgroundColor: C.card, borderRadius: 16, padding: 14, marginBottom: 8, flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}>
+          <Pressable style={{ flex: 1 }} onPress={() => router.push(`/review/${w.id}`)} accessibilityRole="button" accessibilityLabel={`${w.name}, open review`}>
             <H3>{w.name}</H3>
             <Small>{fmtDay(w.date)} · {summary(w)}</Small>
             {w.note ? <Text style={{ fontSize: 14, color: C.ink }}>{w.note}</Text> : null}
-            {w.source === 'intervals' && <Small style={{ fontSize: 12 }}>from intervals.icu</Small>}
-          </View>
+            <Small style={{ fontSize: 12, color: data.feel?.[w.id] ? C.mute : C.coral }}>{w.source === 'intervals' ? 'from intervals.icu · ' : ''}{data.feel?.[w.id]?.rpe ? `felt ${data.feel[w.id].rpe}/10 · see review ›` : 'Review this session ›'}</Small>
+          </Pressable>
           {w.source !== 'intervals' && (
             <Pressable onPress={() => remove(w)} accessibilityLabel={`Delete ${w.name}`} hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontSize: 22, color: C.mute }}>×</Text>

@@ -10,6 +10,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { pull, sendWorkouts } from './intervals';
+import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
 import { garminEvents, readPlan } from './coachplan';
@@ -24,14 +25,16 @@ const secure = Platform.OS === 'web'
   ? { get: k => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v), del: k => AsyncStorage.removeItem(k) }
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null };
 const Ctx = createContext(null);
+let wxBusy = false; // a forecast request is on its way
 
 export function DataProvider({ children }) {
   const [data, setData] = useState(EMPTY);
   const [creds, setCreds] = useState(null); // { athleteId, apiKey }
   const [ready, setReady] = useState(false);
   const [sync, setSync] = useState({ busy: false, error: null });
+  const [wxState, setWx] = useState({ busy: false, error: null });
   const loaded = useRef(false);
 
   // Save whenever the data changes (after the first load).
@@ -56,6 +59,19 @@ export function DataProvider({ children }) {
       return { ok: false, error };
     }
   }, [creds, update]);
+
+  // Weather forecast for your home location, kept for an hour.
+  const refreshWeather = useCallback(async (home, force, wx) => {
+    if (!home || wxBusy) return;
+    if (!force && wx && wx.lat === home.lat && wx.lon === home.lon && Date.now() - wx.at < 60 * 60 * 1000) return;
+    wxBusy = true; setWx({ busy: true, error: null });
+    try {
+      const hours = await forecast(home.lat, home.lon);
+      update(() => ({ wx: { at: Date.now(), lat: home.lat, lon: home.lon, hours } }));
+      setWx({ busy: false, error: null });
+    } catch (e) { setWx({ busy: false, error: e.message }); }
+    wxBusy = false;
+  }, [update]);
 
   // When the app opens: load saved data, then sync if the last sync was over 30 minutes ago.
   useEffect(() => {
@@ -89,7 +105,10 @@ export function DataProvider({ children }) {
       if (e) { metrics[d].bb = e.score; metrics[d].bbEst = e.parts; }
     }
     return {
-      ready, metrics, workouts: all, data, creds, sync,
+      ready, metrics, workouts: all, data, creds, sync, wxState,
+      refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
+      setWeather: patch => { update(d => ({ weather: { ...(d.weather || EMPTY.weather), ...patch } })); if (patch.home) refreshWeather(patch.home, true, null); },
+      saveFeel: (id, f) => update(d => ({ feel: { ...(d.feel || {}), [id]: { ...f, t: Date.now() } } })),
       manualFor: d => data.manual[d] || {},
       saveCheckin: m => update(d => ({ manual: { ...d.manual, [m.date]: m } })),
       addWater: dt => update(d => {
@@ -134,7 +153,7 @@ export function DataProvider({ children }) {
         } catch (e) { return { ok: false, error: e?.message || 'Sending failed.' }; }
       },
     };
-  }, [data, creds, ready, sync, update, runSync]);
+  }, [data, creds, ready, sync, update, runSync, wxState, refreshWeather]);
 
   return createElement(Ctx.Provider, { value }, children);
 }

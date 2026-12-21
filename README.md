@@ -76,3 +76,9 @@ Files: `src/lib/coachplan.js` reads the plan and builds the data summary; `src/a
 - **Weekly report** (top of Progress): sessions done vs planned, time, load, kg lifted, new bests, recovery compared with the week before, and nutrition averages. Use the arrows to see earlier weeks. The Log tab lists every activity and shows whether intervals.icu is connected and syncing.
 
 Files: `src/app/(tabs)/food.js`, `src/app/shopping.js`, `src/app/(tabs)/log.js`, `src/lib/nutrition.js`, `src/lib/report.js`, `src/components/WeeklyReport.js`.
+
+## Weather and session reviews
+
+- **Weather** (`src/lib/weather.js`, `src/app/weather.js`): forecasts from [Open-Meteo](https://open-meteo.com) (free, no key). For today's outdoor ride or run, Pulse says whether to go out or use the trainer, the best start time, and, from your saved routes, which way to head first so the wind is behind you on the way home. Your location and routes are stored only on your phone.
+- **Session reviews** (`src/lib/review.js`, `src/app/review/[id].js`): open after you finish a session, or from the Log. Compares the session with the plan, your recent sessions and that morning's recovery; you add how it felt, which goes to your coach with your data. "Ask your coach" copies it for a full review in Pulse Coach.
+- **Garmin**: Coach → Send next 7 days to Garmin puts sessions on your intervals.icu calendar as guided workouts.

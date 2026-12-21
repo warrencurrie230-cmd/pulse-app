@@ -39,7 +39,7 @@ export default function Workout() {
       if (!w.sets.length) return setErr('Tick at least one set first.');
     } else Object.assign(w, { min: num(cardio.min) ?? t.min, km: num(cardio.km), hr: num(cardio.hr), rpe: num(cardio.rpe) });
     saveWorkout(w);
-    router.back();
+    router.replace(`/review/${w.id}`);
   };
 
   return (
