@@ -1,0 +1,64 @@
+// Timers for strength sessions: timed holds (e.g. a 40 s plank), rest between sets,
+// beeps, and keeping the screen awake while you train.
+
+// "40s", "40 sec", "45 seconds", "1 min", "1:30", "30-45s" -> seconds. Null when it's a rep count.
+export function holdSecs(reps) {
+  const s = String(reps ?? '').trim().toLowerCase();
+  let m = s.match(/^(\d+):(\d{2})$/);
+  if (m) return +m[1] * 60 + +m[2];
+  m = s.match(/(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(s|sec|secs|second|seconds|min|mins|minute|minutes)\b/);
+  if (!m) return null; // "8", "5/side", "40m" (a carry) are reps or distance
+  return Math.round(/^m/.test(m[2]) ? +m[1] * 60 : +m[1]);
+}
+
+// Rest from the coach's text ("90s", "2 min", "60-90s", "1-2 min"): the low end.
+export function restSecs(rest, timed) {
+  const s = String(rest ?? '').trim().toLowerCase();
+  const m = s.match(/(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(s|sec|secs|second|seconds|min|mins|minute|minutes|m)?\b/);
+  if (m) {
+    const v = +m[1], unit = m[2] || (v <= 5 ? 'min' : 's');
+    const secs = Math.round(/^m/.test(unit) ? v * 60 : v);
+    if (secs >= 5 && secs <= 600) return secs;
+  }
+  return timed ? 30 : 90;
+}
+
+export const clock = secs => { const t = Math.max(0, Math.ceil(secs)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+// ---- Sound (Web Audio). iPhone only allows it after a tap, so call unlockSound() from a button.
+let ctx = null;
+export function unlockSound() {
+  try {
+    if (typeof window === 'undefined') return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!ctx) ctx = new AC();
+    if (ctx.state === 'suspended') ctx.resume();
+  } catch { /* no sound available */ }
+}
+export function beep(kind = 'tick') {
+  try {
+    if (!ctx) return;
+    const tones = kind === 'end' ? [[880, 0, 0.18], [880, 0.25, 0.18], [1175, 0.5, 0.45]] : kind === 'go' ? [[1175, 0, 0.35]] : [[660, 0, 0.12]];
+    for (const [f, at, len] of tones) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + at;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.connect(g).connect(ctx.destination); o.start(t0); o.stop(t0 + len + 0.05);
+    }
+    if (kind !== 'tick' && navigator.vibrate) navigator.vibrate(kind === 'end' ? [200, 100, 200] : 150);
+  } catch { /* ignore */ }
+}
+
+// ---- Keep the screen on during a workout (where the phone allows it).
+export async function keepAwake() {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.wakeLock) return await navigator.wakeLock.request('screen');
+  } catch { /* not allowed */ }
+  return null;
+}
+
+// Current time in ms (a function so screens can call it from button handlers).
+export const msNow = () => Date.now();

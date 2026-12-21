@@ -94,7 +94,7 @@ export function planWorkout(plan, date) {
     name: d.title,
     type: d.type === 'strength' ? 'strength' : d.type === 'mobility' ? 'mobility' : 'cardio',
     min: d.min || 45,
-    items: lifting ? d.items.map(i => [i.name, i.sets, i.reps, i.weight ?? 0, [i.rest && `rest ${i.rest}`, i.notes].filter(Boolean).join(' · ')]) : null,
+    items: lifting ? d.items.map(i => [i.name, i.sets, i.reps, i.weight ?? 0, i.notes || '', i.rest || '']) : null,
     target: [d.intensity, d.target].filter(Boolean).join('. ') || 'Follow your coach’s notes.',
     sport: d.type,
   };
