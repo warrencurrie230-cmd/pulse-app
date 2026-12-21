@@ -18,14 +18,29 @@ export function zoneTotals(workouts, from, to, field, sport) {
   for (const w of list) w[field].forEach((s, i) => { tot[i] = (tot[i] || 0) + s; });
   const all = tot.reduce((a, b) => a + (b || 0), 0);
   // Zone limits from the newest session that has them.
-  const lim = list.slice().sort((a, b) => b.date.localeCompare(a.date)).find(w => (field === 'hrZ' ? w.hrZones : w.pwrZones));
-  return { secs: Array.from(tot, v => v || 0), all, n: list.length, limits: lim ? (field === 'hrZ' ? lim.hrZones : lim.pwrZones) : null, ftp: lim?.ftp };
+  const LIM = { hrZ: 'hrZones', pwrZ: 'pwrZones', paceZ: 'paceZones' }[field];
+  const lim = list.slice().sort((a, b) => b.date.localeCompare(a.date)).find(w => w[LIM]);
+  return { secs: Array.from(tot, v => v || 0), all, n: list.length, limits: lim ? lim[LIM] : null, ftp: lim?.ftp, thrPace: lim?.thrPace, sport };
 }
 
-// "131–145 bpm" or "166–203 W" for zone i.
-export function zoneRange(z, i, field, athleteFtp) {
+// A speed in metres per second as running pace (per km) or swim pace (per 100 m).
+export const paceTxt = (mps, sport) => {
+  if (!mps) return '';
+  const s = (sport === 'swim' ? 100 : 1000) / mps, m = Math.floor(s / 60);
+  return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+};
+
+// "131–145 bpm", "166–203 W" or "5:40–5:05 /km" for zone i.
+export function zoneRange(z, i, field, athleteFtp, athletePace) {
   const L = z.limits;
   if (!L) return '';
+  if (field === 'paceZ') {
+    const thr = z.thrPace || athletePace, unit = z.sport === 'swim' ? '/100 m' : '/km';
+    const lo = i ? L[i - 1] : 0, hi = L[i], last = hi >= 200 || i === L.length - 1;
+    if (!thr) return last ? `${lo}%+ of threshold pace` : `${lo}–${hi}% of threshold pace`;
+    const p = pc => paceTxt((thr * pc) / 100, z.sport);
+    return last ? `faster than ${p(lo)} ${unit}` : !lo ? `slower than ${p(hi)} ${unit}` : `${p(lo)}–${p(hi)} ${unit}`;
+  }
   if (field === 'hrZ') {
     const lo = i ? L[i - 1] + 1 : null, hi = L[i];
     return hi >= 250 || i === L.length - 1 ? `${lo}+ bpm` : lo ? `${lo}–${hi} bpm` : `up to ${hi} bpm`;

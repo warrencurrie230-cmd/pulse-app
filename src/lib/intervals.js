@@ -96,6 +96,8 @@ export function mapActivity(a) {
     paceZ: secsList(a.pace_zone_times),
     hrZones: numList(a.icu_hr_zones), // bpm at the top of each zone
     pwrZones: numList(a.icu_power_zones), // % of FTP at the top of each zone
+    paceZones: numList(a.pace_zones), // % of threshold pace (speed) at the top of each zone
+    thrPace: n(a.threshold_pace), // threshold pace as a speed, metres per second
     ftp: n(a.icu_ftp), watts: n(a.icu_average_watts) ?? n(a.average_watts), np: n(a.icu_weighted_avg_watts),
     ifac: n(a.icu_intensity), eftp: n(a.icu_eftp) ?? n(a.icu_pm_ftp),
     maxHr: n(a.max_heartrate), elev: n(a.total_elevation_gain),
@@ -116,7 +118,7 @@ export function mapAthlete(a) {
     const types = (s.types || []).join(' ');
     const key = /Ride/.test(types) ? 'bike' : /Run/.test(types) ? 'run' : /Swim/.test(types) ? 'swim' : null;
     if (!key || out[key]) continue;
-    out[key] = { ftp: n(s.ftp), lthr: n(s.lthr), maxHr: n(s.max_hr), hrZones: numList(s.hr_zones), pwrZones: numList(s.power_zones), thresholdPace: n(s.threshold_pace) };
+    out[key] = { ftp: n(s.ftp), lthr: n(s.lthr), maxHr: n(s.max_hr), hrZones: numList(s.hr_zones), pwrZones: numList(s.power_zones), thresholdPace: n(s.threshold_pace), paceZones: numList(s.pace_zones) };
   }
   return out;
 }

@@ -4,7 +4,7 @@ import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useData } from '../../lib/store';
 import { reviewSession, reviewText } from '../../lib/review';
-import { COACH_URL } from '../../lib/coachplan';
+import { COACH_URL, sportOf } from '../../lib/coachplan';
 import { summary } from '../../lib/coach';
 import { copy } from '../../lib/clipboard';
 import { fmtDay } from '../../lib/dates';
@@ -42,7 +42,7 @@ export default function Review() {
       <H3 style={{ fontSize: 22 }}>{w.name}</H3>
       <Small>{summary(w)}</Small>
 
-      {(w.hrZ || w.pwrZ || w.np) && (<>
+      {(w.hrZ || w.pwrZ || w.paceZ || w.np) && (<>
         <H2>Zones</H2>
         <Card>
           {(w.np || w.watts) && <Small style={{ marginBottom: 8 }}>{[w.watts && `avg ${Math.round(w.watts)} W`, w.np && `normalised ${Math.round(w.np)} W`, w.ifac && `intensity ${(w.ifac > 3 ? w.ifac / 100 : w.ifac).toFixed(2)}`, w.ftp && `FTP ${w.ftp} W`, w.maxHr && `max HR ${w.maxHr}`].filter(Boolean).join(' · ')}</Small>}
@@ -50,6 +50,8 @@ export default function Review() {
             <ZoneBar compact field="hrZ" z={{ secs: w.hrZ, all: w.hrZ.reduce((a, b) => a + b, 0), n: 1, limits: w.hrZones }} /></>)}
           {w.pwrZ && (<><Text style={{ fontWeight: '700', color: C.ink, marginTop: 12, marginBottom: 6 }}>Power</Text>
             <ZoneBar compact field="pwrZ" z={{ secs: w.pwrZ, all: w.pwrZ.reduce((a, b) => a + b, 0), n: 1, limits: w.pwrZones, ftp: w.ftp }} /></>)}
+          {w.paceZ && (<><Text style={{ fontWeight: '700', color: C.ink, marginTop: 12, marginBottom: 6 }}>Pace</Text>
+            <ZoneBar compact field="paceZ" z={{ secs: w.paceZ, all: w.paceZ.reduce((a, b) => a + b, 0), n: 1, limits: w.paceZones, thrPace: w.thrPace, sport: sportOf(w) === 'Swim' ? 'swim' : 'run' }} /></>)}
         </Card>
       </>)}
 

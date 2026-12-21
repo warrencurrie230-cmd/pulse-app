@@ -11,8 +11,8 @@ const FONT = Platform.OS === 'web' ? 'system-ui, sans-serif' : undefined;
 const SvgText = props => <RawSvgText fontFamily={FONT} {...props} />;
 
 // A stacked bar of time in zones (2px gaps between zones), with a row per zone underneath.
-export function ZoneBar({ z, field, ftp, compact }) {
-  if (!z?.all) return <Small>No {field === 'hrZ' ? 'heart-rate' : 'power'} zone data for this period.</Small>;
+export function ZoneBar({ z, field, ftp, pace, compact }) {
+  if (!z?.all) return <Small>No {{ hrZ: 'heart-rate', pwrZ: 'power', paceZ: 'pace' }[field]} zone data for this period.</Small>;
   // Zones above 5 share the darkest colour in the bar; each still gets its own row.
   const shown = z.secs.map((s, i) => ({ s, i })).filter(x => x.s > 0);
   return (
@@ -27,7 +27,7 @@ export function ZoneBar({ z, field, ftp, compact }) {
             <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: zoneColor(i), marginRight: 8 }} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: C.ink, fontSize: 14 }}><Text style={{ fontWeight: '700' }}>Z{i + 1}</Text> {ZONE_NAMES[i] || ''}</Text>
-              {zoneRange(z, i, field, ftp) ? <Text style={{ color: C.mute, fontSize: 12 }}>{zoneRange(z, i, field, ftp)}</Text> : null}
+              {zoneRange(z, i, field, ftp, pace) ? <Text style={{ color: C.mute, fontSize: 12 }}>{zoneRange(z, i, field, ftp, pace)}</Text> : null}
             </View>
             <Text style={{ color: C.ink, fontSize: 14, fontVariant: ['tabular-nums'] }}>{hm(s)}</Text>
             <Text style={{ width: 44, textAlign: 'right', color: C.mute, fontSize: 13, fontVariant: ['tabular-nums'] }}>{Math.round((s / z.all) * 100)}%</Text>

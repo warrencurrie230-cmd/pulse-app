@@ -49,19 +49,22 @@ export default function Performance() {
   const race = data.race && data.race.date >= today() ? data.race : null;
   const [editing, setEditing] = useState(false);
   const [span, setSpan] = useState(28);
-  const [sport, setSport] = useState(null);
   const rr = race ? raceReadiness(race, metrics, workouts, data.coachPlan) : null;
   const fc = fitnessForecast(metrics, workouts, data.coachPlan, race?.date);
   const pr = predictions(metrics, workouts);
   const from = key(addDays(new Date(), -span + 1)), to = today();
-  const hr = zoneTotals(workouts, from, to, 'hrZ', sport);
-  const pw = zoneTotals(workouts, from, to, 'pwrZ', sport === 'bike' || !sport ? 'bike' : sport);
-  const split = intensitySplit(hr);
+  // Each sport has its own zones in intervals.icu, so each gets its own section.
+  const SECTIONS = [
+    ['bike', 'Bike', [['hrZ', 'Heart rate'], ['pwrZ', 'Power']]],
+    ['run', 'Run', [['hrZ', 'Heart rate'], ['paceZ', 'Pace']]],
+    ['swim', 'Swim', [['paceZ', 'Pace'], ['hrZ', 'Heart rate']]],
+  ].map(([sp, label, kinds]) => ({ sp, label, kinds: kinds.map(([f, name]) => ({ f, name, z: zoneTotals(workouts, from, to, f, sp) })) }))
+    .map(s => ({ ...s, any: s.kinds.some(k => k.z.all), split: intensitySplit((s.kinds.find(k => k.f === 'hrZ' && k.z.all) || s.kinds.find(k => k.z.all) || {}).z || {}) }));
   const ath = data.athlete || {};
   const latest = workouts.find(w => w.ftp || w.eftp);
   const ftp = ath.bike?.ftp || latest?.ftp;
   const runRows = pr.run.filter(r => r.vo2 || r.recent), swimRows = pr.swim.filter(r => r.recent), bikeRows = pr.bike.filter(r => r.recent);
-  const noZones = !workouts.some(w => w.hrZ || w.pwrZ);
+  const noZones = !workouts.some(w => w.hrZ || w.pwrZ || w.paceZ);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
@@ -144,19 +147,20 @@ export default function Performance() {
       <Row>
         {[[7, '7 days'], [28, '4 weeks'], [56, '8 weeks']].map(([d, l]) => <Chip key={d} label={l} on={span === d} onPress={() => setSpan(d)} />)}
       </Row>
-      <Row style={{ marginTop: 8 }}>
-        {[[null, 'All'], ['bike', 'Bike'], ['run', 'Run'], ['swim', 'Swim']].map(([s, l]) => <Chip key={l} label={l} on={sport === s} onPress={() => setSport(s)} />)}
-      </Row>
-      <Card style={{ marginTop: 10 }}>
-        {noZones && <Small style={{ marginBottom: 8 }}>Zone times arrive with your next intervals.icu sync (Log → Sync now). Sessions need heart rate or power from your watch or bike.</Small>}
-        <Text style={{ fontWeight: '700', color: C.ink, marginBottom: 6 }}>Heart-rate zones</Text>
-        <ZoneBar z={hr} field="hrZ" />
-        {split && <Small style={{ marginTop: 6 }}>{split.easy}% easy · {split.mid}% moderate · {split.hard}% hard. {split.note}</Small>}
-        {(sport === 'bike' || !sport) && (<>
-          <Text style={{ fontWeight: '700', color: C.ink, marginTop: 16, marginBottom: 6 }}>Power zones (bike)</Text>
-          <ZoneBar z={pw} field="pwrZ" ftp={ftp} />
-        </>)}
-      </Card>
+      {noZones && <Small style={{ marginTop: 10 }}>Zone times arrive with your next intervals.icu sync (Log → Sync now). Sessions need heart rate, power or pace from your watch or bike.</Small>}
+      {!noZones && !SECTIONS.some(s => s.any) && <Small style={{ marginTop: 10 }}>No rides, runs or swims with zone data in this period.</Small>}
+      {SECTIONS.filter(s => s.any).map(s => (
+        <Card key={s.sp} style={{ marginTop: 12 }}>
+          <H3>{s.label}</H3>
+          {s.kinds.map((k, n) => (
+            <View key={k.f} style={{ marginTop: n ? 16 : 8 }}>
+              <Text style={{ fontWeight: '700', color: C.ink, marginBottom: 6 }}>{k.name} zones</Text>
+              <ZoneBar z={k.z} field={k.f} ftp={ftp} pace={ath[s.sp]?.thresholdPace} />
+            </View>
+          ))}
+          {s.split && <Small style={{ marginTop: 10 }}>{s.split.easy}% easy · {s.split.mid}% moderate · {s.split.hard}% hard. {s.split.note}</Small>}
+        </Card>
+      ))}
 
       <H2>Your thresholds</H2>
       <Card>
