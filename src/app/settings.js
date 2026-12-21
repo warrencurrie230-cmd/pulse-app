@@ -3,10 +3,14 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useData } from '../lib/store';
 import { testConnection } from '../lib/intervals';
+import { backupAge, backupSummary, makeBackup, pickBackupFile, readBackup, saveBackupFile } from '../lib/backup';
+import { copy, paste } from '../lib/clipboard';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
 
 export default function Settings() {
-  const { creds, connect, disconnect, runSync, sync, data } = useData();
+  const { creds, connect, disconnect, runSync, sync, data, markBackup, restoreBackup } = useData();
+  const [bk, setBk] = useState(null); // backup message
+  const [pending, setPending] = useState(null); // a backup waiting for you to confirm the restore
   const [athleteId, setAthleteId] = useState(creds?.athleteId || '');
   const [apiKey, setApiKey] = useState('');
   const [msg, setMsg] = useState(null);
@@ -30,6 +34,26 @@ export default function Settings() {
     }
     setBusy(false);
   };
+
+  const backup = async () => {
+    const text = makeBackup(data);
+    try {
+      const how = await saveBackupFile(text);
+      if (how === 'cancelled') return setBk({ text: 'Backup not saved.' });
+      markBackup();
+      setBk({ ok: true, text: how === 'shared' ? 'Backup ready. Choose Save to Files (iCloud Drive keeps it safe if you lose your phone).' : 'Backup saved to your Downloads (on iPhone: the Files app).' });
+    } catch {
+      try { await copy(text); markBackup(); setBk({ ok: true, text: 'Couldn’t save a file here, so the backup is copied instead. Paste it into a note to keep it.' }); }
+      catch { setBk({ bad: true, text: 'Couldn’t save or copy the backup. Try again.' }); }
+    }
+  };
+  const load = text => {
+    try { const b = readBackup(text); setPending(b); setBk(null); }
+    catch (e) { setBk({ bad: true, text: e.message }); }
+  };
+  const fromFile = async () => { try { const t = Platform.OS === 'web' ? await pickBackupFile() : null; if (t) load(t); } catch { setBk({ bad: true, text: 'Couldn’t open that file.' }); } };
+  const fromPaste = async () => { try { const t = await paste(); if (t) return load(t); } catch { /* fall through */ } setBk({ bad: true, text: 'Couldn’t read the clipboard. Use Restore from file instead.' }); };
+  const age = backupAge(data);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
@@ -56,6 +80,29 @@ export default function Settings() {
           {creds && <Button kind="ghost" title={sync.busy ? 'Syncing…' : 'Sync now'} disabled={sync.busy} onPress={async () => { const r = await runSync(); setMsg(r.ok ? { text: `Synced ${r.days} days and ${r.activities} activities.` } : { bad: true, text: r.error }); }} />}
         </Row>
         {creds && <Button kind="ghost" title="Disconnect and remove synced data" style={{ marginTop: 10 }} onPress={() => { disconnect(); setMsg({ text: 'Disconnected. Your own check-ins and workouts are kept.' }); }} />}
+      </Card>
+
+      <H2>Backup</H2>
+      <Card>
+        <Small>Pulse keeps your food log, notes, reviews, routes and weekly analyses on this phone only. Back up every week or two and save the file to iCloud Drive, so nothing is lost if you change or lose your phone. Your intervals.icu key isn’t included.</Small>
+        <Text style={{ color: age == null || age > 14 ? C.low : C.ink, marginTop: 8, fontWeight: '600' }}>{age == null ? 'No backup yet.' : `Last backup ${age === 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`}.`}</Text>
+        <Row style={{ marginTop: 10 }}>
+          <Button title="Back up now" onPress={backup} />
+          <Button kind="ghost" title="Restore from file" onPress={fromFile} />
+          <Button kind="ghost" title="Restore from paste" onPress={fromPaste} />
+        </Row>
+        {pending && (
+          <View style={{ marginTop: 12, backgroundColor: C.bg, borderRadius: 12, padding: 12 }}>
+            <Text style={{ fontWeight: '700', color: C.ink }}>Restore this backup?</Text>
+            <Small style={{ marginTop: 4 }}>{pending.made ? `Made ${new Date(pending.made).toLocaleString()}. ` : ''}It has {backupSummary(pending.data)}.</Small>
+            <Small style={{ marginTop: 4, color: C.low }}>This replaces everything Pulse has on this phone now.</Small>
+            <Row style={{ marginTop: 8 }}>
+              <Button title="Yes, restore" onPress={() => { restoreBackup(pending.data); setPending(null); setBk({ ok: true, text: `Restored. ${creds ? 'Tap Sync now to bring in your latest sessions.' : 'Connect intervals.icu again above to keep syncing.'}` }); }} />
+              <Button kind="ghost" title="Cancel" onPress={() => setPending(null)} />
+            </Row>
+          </View>
+        )}
+        {bk && <Text style={{ color: bk.bad ? C.low : C.go, marginTop: 10 }} accessibilityLiveRegion="polite">{bk.text}</Text>}
       </Card>
 
       <H2>What syncs</H2>

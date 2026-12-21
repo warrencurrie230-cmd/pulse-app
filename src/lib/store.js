@@ -26,7 +26,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [] };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -118,6 +118,9 @@ export function DataProvider({ children }) {
         catch (e) { update(d => ({ laps: { ...(d.laps || {}), [id]: { list: [], t: Date.now(), err: e.message } } })); }
         finally { lapsBusy.delete(id); }
       },
+      // Backups: note when one was made, and put a backup's data back (the API key is not in it).
+      markBackup: () => update(() => ({ lastBackup: Date.now() })),
+      restoreBackup: saved => setData({ ...EMPTY, ...saved, lastBackup: Date.now() }),
       // A session review written by Pulse Coach, kept with the session it's about.
       saveCoachReview: (id, r) => update(d => ({ coachReviews: { ...(d.coachReviews || {}), [id]: r } })),
       saveFeel: (id, f) => update(d => ({ feel: { ...(d.feel || {}), [id]: { ...f, t: Date.now() } } })),

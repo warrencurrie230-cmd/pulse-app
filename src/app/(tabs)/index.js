@@ -13,6 +13,7 @@ import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 import { TodayWeather } from '../../components/Weather';
 import { RaceCard } from '../../components/Performance';
 import { raceReadiness } from '../../lib/performance';
+import { backupDue } from '../../lib/backup';
 
 function Tile({ label, v, unit, base, higherGood, dec = 0 }) {
   let delta = <Text style={{ color: C.mute }}>—</Text>;
@@ -123,6 +124,12 @@ export default function Today() {
       </View>
 
       {due && <CheckinCard why={due} />}
+      {backupDue(data) && (
+        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 12 }}>
+          <Text style={{ color: C.ink, fontWeight: '700' }}>Back up your data</Text>
+          <Small>{backupDue(data)} Tap to save a backup to iCloud Drive ›</Small>
+        </Pressable>
+      )}
       {data.race && data.race.date >= k && <RaceCard race={data.race} rr={raceReadiness(data.race, metrics, workouts, data.coachPlan)} />}
       {(() => {
         // Your latest session from today or yesterday that you haven't reviewed yet.
