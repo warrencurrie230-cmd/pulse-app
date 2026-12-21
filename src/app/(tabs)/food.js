@@ -1,11 +1,13 @@
 // FOOD: log what you eat, see it against your targets, and tick off your coach's planned meals.
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useData } from '../../lib/store';
-import { SLOTS, plannedMeals, targets, totals } from '../../lib/nutrition';
+import { SLOTS, plannedMeals, readFood, targets, totals } from '../../lib/nutrition';
+import { COACH_URL } from '../../lib/coachplan';
+import { paste } from '../../lib/clipboard';
 import { addDays, fmtDay, key, parse, today } from '../../lib/dates';
-import { Bar, Button, C, Card, Field, H2, H3, Row, Screen, Small } from '../../components/ui';
+import { Bar, Button, C, Card, Field, H2, H3, Row, Screen, Small, s as ui } from '../../components/ui';
 
 const num = v => { const x = String(v ?? '').replace(',', '.').trim(); return x === '' || isNaN(+x) ? null : +x; };
 const slotNow = () => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 17 ? 'Snack' : h < 21 ? 'Dinner' : 'Snack'; };
@@ -37,7 +39,9 @@ export default function Food() {
   const { data, metrics, addFood, deleteFood, saveMyFood, deleteMyFood, addWater } = useData();
   const [day, setDay] = useState(today());
   const [slot, setSlot] = useState(slotNow);
-  const [form, setForm] = useState({ name: '', kcal: '', protein: '', carbs: '', fat: '' });
+  const [form, setForm] = useState({ name: '', kcal: '', protein: '', carbs: '', fat: '', note: '' });
+  const [pasted, setPasted] = useState(null); // photo meal message
+  const [box, setBox] = useState(null); // text box when paste isn't allowed
   const [keep, setKeep] = useState(true);
   const [open, setOpen] = useState(null); // which planned meal shows its recipe
   const [err, setErr] = useState(null);
@@ -53,9 +57,24 @@ export default function Food() {
     if (!name) return setErr('Give it a name first.');
     const f = { name, kcal: num(form.kcal), protein: num(form.protein), carbs: num(form.carbs), fat: num(form.fat) };
     if (f.kcal == null) return setErr('Add the calories (an estimate is fine).');
-    addFood(day, { ...f, slot });
-    if (keep) saveMyFood(f);
-    setForm({ name: '', kcal: '', protein: '', carbs: '', fat: '' }); setErr(null);
+    const note = form.note.trim();
+    addFood(day, { ...f, slot, ...(note ? { note } : {}) });
+    if (keep) saveMyFood(note ? { ...f, note } : f);
+    setForm({ name: '', kcal: '', protein: '', carbs: '', fat: '', note: '' }); setErr(null);
+  };
+
+  // A meal Pulse Coach worked out from a photo.
+  const addPhotoMeal = text => {
+    const m = readFood(text);
+    if (!m) return setPasted({ bad: true, text: 'That isn’t a meal from Pulse Coach. In Pulse Coach → Food photo, tap Copy for Pulse, then try again.' });
+    const sl = m.slot || slot;
+    addFood(day, { name: m.name, slot: sl, kcal: m.kcal, protein: m.protein, carbs: m.carbs, fat: m.fat, note: m.note, fromPhoto: true });
+    setBox(null);
+    setPasted({ text: `Added ${m.name} (${m.kcal ?? '?'} kcal) to ${sl}.`, warn: m.allergyWarning });
+  };
+  const pasteMeal = async () => {
+    try { const t = await paste(); if (t) return addPhotoMeal(t); } catch { /* fall through */ }
+    setBox('');
   };
 
   return (
@@ -123,7 +142,11 @@ export default function Food() {
               <Row style={{ justifyContent: 'space-between' }}><H3>{sl}</H3><Small>{t.kcal} kcal · {t.protein} g protein</Small></Row>
               {list.map(e => (
                 <Row key={e.id} style={{ flexWrap: 'nowrap', paddingVertical: 4 }}>
-                  <View style={{ flex: 1 }}><Text style={{ color: C.ink }}>{e.name}</Text><Small style={{ fontSize: 12 }}>{macroLine(e)}</Small></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: C.ink }}>{e.fromPhoto ? '📷 ' : ''}{e.name}</Text>
+                    <Small style={{ fontSize: 12 }}>{macroLine(e)}</Small>
+                    {e.note ? <Small style={{ fontSize: 12 }} numberOfLines={3}>{e.note}</Small> : null}
+                  </View>
                   <Pressable onPress={() => deleteFood(day, e.id)} accessibilityLabel={`Remove ${e.name}`} hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={{ fontSize: 22, color: C.mute }}>×</Text>
                   </Pressable>
@@ -132,6 +155,23 @@ export default function Food() {
             </View>
           );
         })}
+      </Card>
+
+      <H2>Snap a meal</H2>
+      <Card>
+        <Small>Take a photo and describe what’s in it. Claude works out the calories and macros, and checks for your allergens.</Small>
+        <Small style={{ marginTop: 6 }}>1. Open Pulse Coach → Food photo. 2. Take the photo, describe it, tap Work out calories. 3. Tap Copy for Pulse, come back here and tap Paste meal.</Small>
+        <Row style={{ marginTop: 12 }}>
+          <Button kind="ghost" title="Open Pulse Coach" onPress={() => Linking.openURL(COACH_URL)} />
+          <Button title="Paste meal from coach" onPress={pasteMeal} />
+        </Row>
+        {box != null && (<>
+          <Small style={{ marginTop: 10 }}>Your phone didn’t let Pulse read the clipboard. Press and hold in the box, tap Paste, then Add.</Small>
+          <TextInput value={box} onChangeText={setBox} multiline placeholder="Paste here" placeholderTextColor="#a59ca8" accessibilityLabel="Paste meal here" style={[ui.input, { minHeight: 70, marginTop: 6 }]} />
+          <Button title="Add" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => addPhotoMeal(box)} />
+        </>)}
+        {pasted && <Text style={{ color: pasted.bad ? C.low : C.go, marginTop: 10, fontWeight: '600' }}>{pasted.text}</Text>}
+        {pasted?.warn && <Text style={{ color: C.low, marginTop: 4 }}>⚠ {pasted.warn}</Text>}
       </Card>
 
       <H2>Add food</H2>
@@ -155,6 +195,7 @@ export default function Food() {
             <Field label="Carbs g" value={form.carbs} onChangeText={v => setForm(f => ({ ...f, carbs: v }))} keyboardType="decimal-pad" style={{ minWidth: 0 }} />
             <Field label="Fat g" value={form.fat} onChangeText={v => setForm(f => ({ ...f, fat: v }))} keyboardType="decimal-pad" style={{ minWidth: 0 }} />
           </Row>
+          <Field label="Description / ingredients (optional)" value={form.note} onChangeText={v => setForm(f => ({ ...f, note: v }))} placeholder="e.g. 2 eggs, 1 slice wholemeal toast, butter" multiline style={{ minWidth: 0 }} />
         </View>
         <Pressable onPress={() => setKeep(k => !k)} accessibilityRole="checkbox" accessibilityState={{ checked: keep }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, minHeight: 44 }}>
           <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: keep ? C.go : C.line, backgroundColor: keep ? C.go : C.bg, alignItems: 'center', justifyContent: 'center' }}>

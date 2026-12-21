@@ -24,3 +24,20 @@ export function targets(plan, date) {
 
 // The coach's planned meals for a date (empty if none).
 export const plannedMeals = (plan, date) => plan?.mealPlan?.days.find(d => d.date === date)?.meals || [];
+
+// A meal estimated by Pulse Coach from a photo ("Copy for Pulse"). Returns null if the text isn't one.
+export function readFood(text) {
+  let o;
+  try { const s = String(text || ''); o = JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch { return null; }
+  if (!o || o.pulseFood !== 1 || !o.name) return null;
+  const n = v => (v == null || v === '' || isNaN(+v) ? null : Math.round(+v));
+  const items = Array.isArray(o.items) ? o.items.filter(x => x && x.name).slice(0, 30) : [];
+  const note = items.length
+    ? items.map(x => `${x.name}${x.amount ? ` (${x.amount})` : ''}`).join(', ')
+    : String(o.description || '').slice(0, 300);
+  return {
+    name: String(o.name).slice(0, 80), slot: SLOTS.includes(o.slot) ? o.slot : null,
+    kcal: n(o.kcal), protein: n(o.protein), carbs: n(o.carbs), fat: n(o.fat),
+    note, allergyWarning: o.allergyWarning ? String(o.allergyWarning).slice(0, 300) : null, fromPhoto: true,
+  };
+}
