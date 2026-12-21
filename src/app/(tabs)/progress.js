@@ -34,7 +34,7 @@ export default function Progress() {
     <Screen title="Progress">
       <H2 style={{ marginTop: 8 }}>Weekly report</H2>
       <WeeklyReport />
-      <Button kind="ghost" title="Workout history" style={{ marginTop: 10 }} onPress={() => router.push('/history')} />
+      <Button kind="ghost" title="See every activity in Log" style={{ marginTop: 10 }} onPress={() => router.push('/log')} />
 
       <H2>Consistency</H2>
       <Row style={{ flexWrap: 'nowrap', alignItems: 'stretch' }}>

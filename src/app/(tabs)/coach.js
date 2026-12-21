@@ -1,10 +1,11 @@
 // COACH tab: open your AI coach, bring in the plan from Pulse Coach, and copy your data back to it for reviews.
 import { useState } from 'react';
+import { router } from 'expo-router';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { copy, paste } from '../../lib/clipboard';
 import { useData } from '../../lib/store';
 import { COACH_URL, coachExport } from '../../lib/coachplan';
-import { fmtDay } from '../../lib/dates';
+import { addDays, fmtDay, key } from '../../lib/dates';
 import { Button, C, Card, H2, H3, Row, Screen, Small, s } from '../../components/ui';
 
 
@@ -14,7 +15,17 @@ function Note({ msg, at }) {
 }
 
 export default function Coach() {
-  const { data, metrics, workouts, importPlan, removePlan } = useData();
+  const { data, metrics, workouts, importPlan, removePlan, creds, sync, runSync } = useData();
+  // What Pulse has to send: recovery days and sessions in the last 8 weeks.
+  const from = key(addDays(new Date(), -55));
+  const days = Object.keys(metrics).filter(d => d >= from && (metrics[d].hrv != null || metrics[d].sleep != null || metrics[d].rhr != null)).length;
+  const sessions = workouts.filter(w => w.date >= from).length;
+  const empty = !days && !sessions;
+  const [syncMsg, setSyncMsg] = useState(null);
+  const doSync = async () => {
+    const r = await runSync();
+    setSyncMsg(r.ok ? { ok: true, text: `Synced ${r.days} days and ${r.activities} activities from intervals.icu.` } : { ok: false, text: r.error });
+  };
   const plan = data.coachPlan;
   const [text, setText] = useState('');
   const [msg, setMsg] = useState(null); // { ok, text, at: which card it belongs to }
@@ -53,6 +64,22 @@ export default function Coach() {
       <H2>1. Send your training to the coach</H2>
       <Card>
         <Small>Do this before building a plan, and again at each check-in. Copies your last 8 weeks: a summary (fitness, weekly hours per sport, paces, best lifts), daily readiness, HRV, resting HR, sleep, energy, weight and steps, food logged, and every session with sets and load.</Small>
+        <View style={{ backgroundColor: C.bg, borderRadius: 14, padding: 12, marginTop: 12 }}>
+          <Text style={{ fontWeight: '700', color: empty ? C.low : C.go }}>
+            {empty ? 'No training data in Pulse yet' : `In Pulse now: ${days} days of recovery data, ${sessions} sessions (last 8 weeks)`}
+          </Text>
+          <Small style={{ marginTop: 4 }}>
+            {!creds ? 'intervals.icu isn’t connected in this app. If you connected it in Safari before adding Pulse to your home screen, connect it again here: the home-screen app keeps its own storage.'
+              : data.lastSync ? `intervals.icu connected · last sync ${new Date(data.lastSync).toLocaleString()}` : 'intervals.icu connected, but it hasn’t synced yet.'}
+          </Small>
+          {sync.error && <Text style={{ color: C.low, marginTop: 6, fontSize: 14 }}>Last sync failed: {sync.error}</Text>}
+          <Row style={{ marginTop: 10 }}>
+            {creds
+              ? <Button kind="dark" title={sync.busy ? 'Syncing…' : 'Sync now'} disabled={sync.busy} onPress={doSync} />
+              : <Button kind="dark" title="Connect intervals.icu" onPress={() => router.push('/settings')} />}
+          </Row>
+          {syncMsg && <Text style={{ color: syncMsg.ok ? C.go : C.low, marginTop: 8, fontSize: 14 }}>{syncMsg.text}</Text>}
+        </View>
         <Button title="Copy my data for the coach" style={{ marginTop: 12 }} onPress={copyData} />
         <Note msg={msg} at="copy" />
         {shown && <TextInput value={shown} multiline editable={false} selectTextOnFocus style={[s.input, { minHeight: 160, marginTop: 12, fontSize: 12 }]} accessibilityLabel="Your data" />}

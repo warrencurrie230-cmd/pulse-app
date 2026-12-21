@@ -73,6 +73,6 @@ Files: `src/lib/coachplan.js` reads the plan and builds the data summary; `src/a
 
 - **Meal planner** (Pulse Coach → Meals): the coach plans meals that hit your plan's targets, never using your allergens, plus a shopping list. Copy the plan into Pulse to bring the meals across.
 - **Food tab**: log what you eat against your targets, tap "Ate this" on a planned meal, re-add saved foods with one tap, and open the shopping list. What you log also goes to the coach at check-ins.
-- **Weekly report** (top of Progress): sessions done vs planned, time, load, kg lifted, new bests, recovery compared with the week before, and nutrition averages. Use the arrows to see earlier weeks. Workout history is now under Progress → Workout history.
+- **Weekly report** (top of Progress): sessions done vs planned, time, load, kg lifted, new bests, recovery compared with the week before, and nutrition averages. Use the arrows to see earlier weeks. The Log tab lists every activity and shows whether intervals.icu is connected and syncing.
 
-Files: `src/app/(tabs)/food.js`, `src/app/shopping.js`, `src/lib/nutrition.js`, `src/lib/report.js`, `src/components/WeeklyReport.js`.
+Files: `src/app/(tabs)/food.js`, `src/app/shopping.js`, `src/app/(tabs)/log.js`, `src/lib/nutrition.js`, `src/lib/report.js`, `src/components/WeeklyReport.js`.
