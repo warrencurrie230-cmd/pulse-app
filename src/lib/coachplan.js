@@ -5,7 +5,7 @@
 import { addDays, key, parse } from './dates';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
-import { RACES, fmtTime, predictions, raceReadiness, zoneTotals } from './performance';
+import { RACES, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals } from './performance';
 import { compareSession, plannedFor } from './compliance';
 import { repNotes, techParts } from './laps';
 
@@ -224,7 +224,7 @@ function summaryLines(metrics, list, from, to) {
 
 // A summary of the last 8 weeks to paste into Pulse Coach, for building a plan and for check-ins.
 // This week (the last 7 days) against the 7 days before: the numbers a Sunday check-in turns on.
-function weekLines(metrics, workouts, plan, food, now) {
+function weekLines(metrics, workouts, plan, food, now, race) {
   const span = (a, b) => { const ks = []; for (let d = addDays(now, -b); d <= addDays(now, -a); d = addDays(d, 1)) ks.push(key(d)); return ks; };
   const avg = (ks, f) => { const v = ks.map(f).filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
   const one = v => (v == null ? '–' : Math.round(v * 10) / 10);
@@ -252,6 +252,8 @@ function weekLines(metrics, workouts, plan, food, now) {
   L.push(row('Average HRV', w => one(w.hrv), ' ms'));
   L.push(row('Average resting HR', w => one(w.rhr), ' bpm'));
   L.push(row('Food logged', w => (w.fedDays ? `${w.fedDays} days, average ${Math.round(w.kcal)} kcal and ${Math.round(w.protein)} g protein` : 'none')));
+  const pc = predictionChanges(metrics, workouts, key(now), key(addDays(now, -7)), race);
+  if (pc.length) L.push('Predicted times now (a week ago): ' + pc.map(x => `${x.label} ${x.sport.toLowerCase()} ${fmtTime(x.now)} (${x.before ? fmtTime(x.before) : '–'})`).join('; '));
   const t = plan?.nutrition?.trainingDay;
   if (t?.kcal) L.push(`Plan targets on training days: ${t.kcal} kcal, ${t.protein ?? '?'} g protein`);
   return L;
@@ -261,7 +263,7 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));

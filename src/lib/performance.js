@@ -118,13 +118,15 @@ export function timeFromVo2(vo2, km) {
 const riegel = (min, km, toKm, e = 1.06) => min * Math.pow(toKm / km, e);
 
 export const RUN_DISTANCES = [['5 km', 5], ['10 km', 10], ['Half marathon', 21.0975], ['Marathon', 42.195]];
-const SWIM_DISTANCES = [['750 m', 0.75], ['1500 m', 1.5], ['1.9 km', 1.9], ['3.8 km', 3.8]];
-const BIKE_DISTANCES = [['20 km', 20], ['40 km', 40], ['90 km', 90], ['180 km', 180]];
+export const SWIM_DISTANCES = [['750 m', 0.75], ['1500 m', 1.5], ['1.9 km', 1.9], ['3.8 km', 3.8]];
+export const BIKE_DISTANCES = [['20 km', 20], ['40 km', 40], ['90 km', 90], ['180 km', 180]];
 
 // Predicted times from your watch's VO2 max and from your best recent sessions.
-export function predictions(metrics, workouts) {
-  const since = key(addDays(new Date(), -84));
-  const vo2Day = Object.keys(metrics).filter(d => metrics[d].vo2max).sort().pop();
+// asOf: work them out as they stood on that date (for week-on-week changes). Defaults to today.
+export function predictions(metrics, workouts, asOf = key(new Date())) {
+  const since = key(addDays(parse(asOf), -84));
+  workouts = workouts.filter(w => w.date <= asOf);
+  const vo2Day = Object.keys(metrics).filter(d => d <= asOf && metrics[d].vo2max).sort().pop();
   const vo2 = vo2Day ? metrics[vo2Day].vo2max : null;
   const best = (sport, minKm, maxKm, toKm, e) => {
     const list = workouts.filter(w => w.date >= since && sportOf(w) === sport && w.km >= minKm && w.min && !/virtual/i.test(w.sport || ''));
@@ -135,6 +137,21 @@ export function predictions(metrics, workouts) {
   const swim = SWIM_DISTANCES.map(([label, km]) => ({ label, recent: best('Swim', 0.4, 10, km, 1.04) }));
   const bike = BIKE_DISTANCES.map(([label, km]) => ({ label, recent: best('Bike', 15, 300, km, 1.03) }));
   return { vo2, vo2Day, run, swim, bike };
+}
+
+// Predicted times now and at an earlier date, for the distances that matter: your race's legs, or 5 km, 10 km,
+// 1500 m swim and 40 km ride. Each: { sport, label, now, before } in minutes (faster is smaller).
+export function predictionChanges(metrics, workouts, now, before, race) {
+  const a = predictions(metrics, workouts, now), b = predictions(metrics, workouts, before);
+  const val = (p, sp, i) => { const r = p[sp][i]; return sp === 'run' ? (r.recent && r.vo2 ? Math.min(r.recent, r.vo2) : r.recent ?? r.vo2) : r.recent; };
+  const need = RACES[race?.kind]?.need;
+  const pickRun = need?.run ? (need.run >= 30 ? [3] : need.run >= 15 ? [2] : need.run >= 8 ? [1] : [0]) : [0, 1];
+  const pickSwim = need?.swim ? [need.swim >= 3 ? 3 : need.swim >= 1.7 ? 2 : need.swim >= 1.2 ? 1 : 0] : need ? [] : [1];
+  const pickBike = need?.bike ? [need.bike >= 150 ? 3 : need.bike >= 70 ? 2 : need.bike >= 30 ? 1 : 0] : need ? [] : [1];
+  const out = [];
+  for (const [sp, idx, name] of [['swim', pickSwim, 'Swim'], ['bike', pickBike, 'Bike'], ['run', need && !need.run ? [] : pickRun, 'Run']])
+    for (const i of idx) { const n = val(a, sp, i); if (n) out.push({ sport: name, label: a[sp][i].label, now: n, before: val(b, sp, i) }); }
+  return out;
 }
 
 // ---------- Race readiness ----------

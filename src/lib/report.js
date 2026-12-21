@@ -4,7 +4,7 @@ import { loadByDay, readiness } from './coach';
 import { targets, totals } from './nutrition';
 import { compareSession, plannedFor } from './compliance';
 import { sportOf } from './coachplan';
-import { intensitySplit } from './performance';
+import { RACES, fmtTime, intensitySplit, predictionChanges, raceReadiness } from './performance';
 
 const avg = xs => { const v = xs.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const r1 = x => (x == null ? null : Math.round(x * 10) / 10);
@@ -20,7 +20,7 @@ function recovery(metrics, days) {
 }
 
 // offset 0 = this week, -1 = last week, and so on.
-export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, checkins = [] }, offset = 0) {
+export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, checkins = [], race = null }, offset = 0) {
   const days = weekDays(offset), prev = weekDays(offset - 1), t = key(new Date());
   const from = days[0], to = days[6];
   const list = workouts.filter(w => w.date >= from && w.date <= to);
@@ -81,11 +81,19 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
   // The coach's weekly analysis: the check-in done in this week (a Monday check-in counts for the week before).
   const coach = checkins.filter(c => { const d = new Date(c.t), k = key(addDays(d, dow(d) === 0 ? -1 : 0)); return k >= from && k <= to; }).sort((a, b) => b.t - a.t)[0] || null;
 
+  // Predicted race times at the end of this week (or today) against the end of the week before.
+  const end = to < t ? to : t;
+  const preds = predictionChanges(metrics, workouts, end, key(addDays(new Date(from + 'T12:00'), -1)), race);
+  // Race readiness, for this week only (it's worked out for today).
+  const rr = offset === 0 && race && RACES[race.kind] && race.date >= t ? raceReadiness(race, metrics, workouts, plan) : null;
+
   // Plain-English highlights
   const notes = [];
   if (planned.length) notes.push(`${hit} of ${planned.length} planned sessions done${hit === planned.length ? '. Spot on.' : '.'}`);
   if (match != null) notes.push(`Sessions matched the plan ${match}% on average${match >= 90 ? ': well executed.' : match >= 75 ? '.' : ': check the sessions marked ~ or ✗ on Train.'}`);
   if (split && split.easy < 70 && list.some(w => ['Swim', 'Bike', 'Run'].includes(sportOf(w)))) notes.push(`Only ${split.easy}% of your cardio time was easy (about 80% is typical). Keep easy days easy.`);
+  const faster = preds.filter(x => x.before && x.before - x.now >= x.now * 0.005);
+  if (faster.length) notes.push(`Predicted ${faster.map(x => `${x.label} ${x.sport.toLowerCase()}`).join(', ')} ${faster.length > 1 ? 'are' : 'is'} quicker than last week: ${faster.map(x => fmtTime(x.now)).join(', ')}.`);
   if (prs.length) notes.push(`New best${prs.length > 1 ? 's' : ''}: ${prs.slice(0, 4).join(', ')}.`);
   if (rec.hrv != null && before.hrv != null && Math.abs(rec.hrv - before.hrv) >= 3) notes.push(`HRV ${rec.hrv > before.hrv ? 'up' : 'down'} ${Math.round(Math.abs(rec.hrv - before.hrv))} ms on the week before${rec.hrv > before.hrv ? ': recovering well.' : ': watch your sleep and stress.'}`);
   if (rec.sleep != null && rec.sleep < 7) notes.push(`Sleep averaged ${r1(rec.sleep)} h. Aim for 7–9 h to recover and keep hunger in check.`);
@@ -99,6 +107,6 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
     load: Math.round(days.reduce((s, d) => s + (loads[d] || 0), 0)), volume: Math.round(volume), byType, prs, planned: planned.length, hit,
     rec, before, weight: wNow ?? null,
     food: { days: fed.length, kcal: kcal && Math.round(kcal), protein: protein && Math.round(protein), kcalTarget: kcalTarget && Math.round(kcalTarget), proteinTarget: proteinTarget && Math.round(proteinTarget) },
-    notes, match, bySport, split, rated, coach,
+    notes, match, bySport, split, rated, coach, preds, rr, race,
   };
 }

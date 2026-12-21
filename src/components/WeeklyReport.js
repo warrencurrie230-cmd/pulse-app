@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useData } from '../lib/store';
 import { weekReport } from '../lib/report';
+import { RACES, fmtTime } from '../lib/performance';
 import { fmtDay } from '../lib/dates';
 import { Button, C, Card, Row, Small } from './ui';
 
@@ -49,7 +50,7 @@ function CoachAnalysis({ c, current }) {
 export function WeeklyReport() {
   const { metrics, workouts, data } = useData();
   const [off, setOff] = useState(0);
-  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food, reviews: data.coachReviews || {}, checkins: data.checkins || [] }, off);
+  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food, reviews: data.coachReviews || {}, checkins: data.checkins || [], race: data.race }, off);
   const types = Object.entries(r.byType).map(([t, n]) => `${n} ${t}`).join(' · ');
 
   return (
@@ -106,6 +107,30 @@ export function WeeklyReport() {
           ))}
         </Row>
         <Small style={{ marginTop: 6 }}>{r.split.note}</Small>
+      </>)}
+
+      {(r.preds.length > 0 || r.rr) && (<>
+        <Text style={{ fontWeight: '700', color: C.ink, marginTop: 14 }}>Race predictions <Text style={{ fontWeight: '400', color: C.mute, fontSize: 13 }}>(change on the week before)</Text></Text>
+        {r.rr && (
+          <Pressable onPress={() => router.push('/performance')} accessibilityRole="button" style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line, marginTop: 8 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={{ color: C.ink }}>{r.race.name || RACES[r.race.kind].label} readiness</Text>
+              <Text style={{ color: r.rr.score >= 75 ? C.go : r.rr.score >= 50 ? C.mid : C.low, fontWeight: '800' }}>{r.rr.score}/100</Text>
+            </Row>
+            <Small>{fmtDay(r.race.date)} · {r.rr.daysTo} days to go ›</Small>
+          </Pressable>
+        )}
+        {r.preds.map(x => {
+          const d = x.before ? x.before - x.now : 0; // minutes faster
+          const show = Math.abs(d) * 60 >= 1;
+          return (
+            <Row key={x.sport + x.label} style={{ justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line, marginTop: !r.rr && x === r.preds[0] ? 8 : 0 }}>
+              <Text style={{ color: C.ink }}>{x.label} {x.sport.toLowerCase()}</Text>
+              <Text style={{ color: C.ink, fontWeight: '700' }}>{fmtTime(x.now)}{show ? <Text style={{ color: d > 0 ? C.go : C.low, fontWeight: '600', fontSize: 13 }}>  {d > 0 ? '▲' : '▼'} {fmtTime(Math.abs(d))}</Text> : x.before ? <Text style={{ color: C.mute, fontWeight: '400', fontSize: 13 }}>  no change</Text> : null}</Text>
+            </Row>
+          );
+        })}
+        <Small style={{ marginTop: 4 }}>▲ green = faster than last week. From your training and your watch’s VO2max estimate. Tap Performance on Progress for every distance.</Small>
       </>)}
 
       {r.rated.length > 0 && (<>
