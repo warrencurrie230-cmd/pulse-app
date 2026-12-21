@@ -9,7 +9,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { getLaps, pull, sendWorkouts } from './intervals';
+import { getLaps, getStreams, pull, sendWorkouts } from './intervals';
 import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
@@ -26,7 +26,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -121,6 +121,16 @@ export function DataProvider({ children }) {
       // Backups: note when one was made, and put a backup's data back (the API key is not in it).
       markBackup: () => update(() => ({ lastBackup: Date.now() })),
       restoreBackup: saved => setData({ ...EMPTY, ...saved, lastBackup: Date.now() }),
+      // Heart rate, pace and power through one session, fetched once. Only the 40 most recent sessions are kept.
+      loadStreams: async (id, force) => {
+        if (!creds || !String(id).startsWith('icu-') || lapsBusy.has('s' + id) || (!force && data.streams?.[id])) return;
+        lapsBusy.add('s' + id);
+        try {
+          const st = await getStreams(creds, id);
+          update(d => { const all = { ...(d.streams || {}), [id]: { st, t: Date.now() } }; const keep = Object.entries(all).sort((a, b) => b[1].t - a[1].t).slice(0, 40); return { streams: Object.fromEntries(keep) }; });
+        } catch (e) { update(d => ({ streams: { ...(d.streams || {}), [id]: { st: null, t: Date.now(), err: e.message } } })); }
+        finally { lapsBusy.delete('s' + id); }
+      },
       // A session review written by Pulse Coach, kept with the session it's about.
       saveCoachReview: (id, r) => update(d => ({ coachReviews: { ...(d.coachReviews || {}), [id]: r } })),
       saveFeel: (id, f) => update(d => ({ feel: { ...(d.feel || {}), [id]: { ...f, t: Date.now() } } })),

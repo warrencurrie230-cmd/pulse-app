@@ -94,7 +94,7 @@ export function reviewSession(w, { plan, metrics, workouts, feel, pd: matched })
 
 // Everything Pulse Coach needs to analyse one session, as text to paste into its Session review tab.
 // The first line identifies the session so the review can be pasted back onto it.
-export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps }) {
+export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, reps, drift }) {
   const L = [`PULSE SESSION id=${w.id} date=${w.date}`];
   const sport = sportOf(w), f = feel?.[w.id] || {};
   const mmss = mins => { const t = Math.round(mins * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -128,6 +128,8 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps })
   if (!w.hrZ && !w.pwrZ && !w.paceZ) L.push('No zone data for this session.');
   const lt = lapsText(laps, sport);
   L.push('', lt || 'REPS AND LAPS: none available for this session.');
+  if (reps) L.push(`REPS AGAINST THEIR TARGETS (Pulse's check): ${reps.summary}`, ...reps.rows.map(r => `${r.n}. target ${r.target}: ${r.actual}${r.status ? ` (${{ go: 'on target', under: 'easier than planned', over: 'harder than planned', missing: 'not done' }[r.status]})` : ''}`));
+  if (drift) L.push(`HEART-RATE DRIFT (aerobic decoupling, HR vs ${drift.basis}, first vs second half after warm-up): ${drift.pct}%`);
   // Recovery that morning.
   const m = metrics?.[w.date] || {}, r = metrics ? readiness(metrics, w.date) : null;
   const base = (k, u) => { const b = baseline(metrics || {}, k, w.date); return m[k] != null ? `${m[k]}${u}${b ? ` (normal ${Math.round(b * 10) / 10})` : ''}` : null; };

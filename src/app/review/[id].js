@@ -13,6 +13,9 @@ import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { LapsCard } from '../../components/Laps';
 import { techParts } from '../../lib/laps';
+import { SessionCharts } from '../../components/SessionCharts';
+import { decoupling } from '../../lib/streams';
+import { repTargets } from '../../lib/targets';
 import { compareSession, plannedFor } from '../../lib/compliance';
 
 function Sec({ t, children }) {
@@ -52,7 +55,7 @@ const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately h
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps } = useData();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -62,16 +65,20 @@ export default function Review() {
   const [shown, setShown] = useState(null);
   const laps = data.laps?.[id];
   useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadLaps(id, false, w.sport); }, [id, w?.source, w?.type, w?.sport, loadLaps]);
+  const streams = data.streams?.[id];
+  useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadStreams(id); }, [id, w?.source, w?.type, loadStreams]);
   if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
 
   const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
   const pd = plannedFor(data.coachPlan, w, workouts);
   const cmp = compareSession(pd, w);
   const rv = reviewSession(w, { plan: data.coachPlan, metrics, workouts, feel, pd });
+  const reps = repTargets(pd, laps?.list, w, sportOf(w), data.athlete);
+  const drift = decoupling(streams?.st, sportOf(w));
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
-    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list });
+    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list, reps, drift });
     try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: go to Session review, tap Paste session, then Review this session.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
   };
@@ -100,6 +107,22 @@ export default function Review() {
       {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
       {!cmp && data.coachPlan && <Small style={{ marginTop: 12 }}>Not matched to a planned session: counted as extra training.</Small>}
 
+      {w.source === 'intervals' && w.type !== 'strength' && (streams?.st || !streams) && (<>
+        <H2>Through the session</H2>
+        <Card>
+          {streams?.st ? <SessionCharts st={streams.st} sport={sportOf(w)} /> : <Small>{creds ? 'Getting the session data from intervals.icu…' : 'Connect intervals.icu to see heart rate, pace and power through the session.'}</Small>}
+          {drift && (
+            <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={{ fontWeight: '700', color: C.ink }}>Heart-rate drift</Text>
+                <Text style={{ fontWeight: '800', color: drift.pct < 5 ? C.go : drift.pct < 8 ? C.mid : C.low }}>{drift.pct}%</Text>
+              </Row>
+              <Small style={{ marginTop: 2 }}>{drift.verdict} (Heart rate against {drift.basis}, first half vs second half. Most useful on steady sessions.)</Small>
+            </View>
+          )}
+        </Card>
+      </>)}
+
       {techParts(w, sportOf(w)).length > 0 && (<>
         <H2>{sportOf(w) === 'Swim' ? 'Stroke' : 'Cadence'}</H2>
         <Card><Text style={{ color: C.ink, fontSize: 16, fontWeight: '600' }}>{techParts(w, sportOf(w)).join(' · ')}</Text></Card>
@@ -121,6 +144,21 @@ export default function Review() {
       {w.source === 'intervals' && w.type !== 'strength' && (<>
         <H2>Reps and laps</H2>
         <Card>
+          {reps && (
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ fontWeight: '700', color: C.ink }}>Reps against their targets</Text>
+              <Text style={{ color: reps.total && reps.hit === reps.total && !reps.missing ? C.go : C.ink, marginTop: 2, fontSize: 15 }}>{reps.summary}</Text>
+              {reps.rows.map(r => (
+                <Row key={r.n} style={{ flexWrap: 'nowrap', paddingVertical: 4, borderTopWidth: 1, borderTopColor: C.line, marginTop: r.n === 1 ? 6 : 0 }}>
+                  <Text style={{ width: 22, color: C.mute }}>{r.n}</Text>
+                  <Text style={{ flex: 1, color: C.mute, fontSize: 13 }}>{r.target}</Text>
+                  <Text style={{ width: 118, textAlign: 'right', color: C.ink, fontWeight: '600', fontSize: 13, fontVariant: ['tabular-nums'] }}>{r.actual}</Text>
+                  <Text style={{ width: 24, textAlign: 'right', fontWeight: '800', color: r.status === 'go' ? C.go : r.status === 'missing' ? C.low : r.status ? C.mid : C.mute }} accessibilityLabel={{ go: 'on target', under: 'easier than planned', over: 'harder than planned', missing: 'not done' }[r.status] || 'not compared'}>{{ go: '✓', under: '↓', over: '↑', missing: '✗' }[r.status] || '–'}</Text>
+                </Row>
+              ))}
+              <Small style={{ marginTop: 4, fontSize: 12 }}>✓ on target · ↓ easier than planned · ↑ harder than planned · ✗ not done</Small>
+            </View>
+          )}
           {laps?.list?.length ? <LapsCard list={laps.list} sport={sportOf(w)} />
             : <Small>{!creds ? 'Connect intervals.icu (Log tab) to see each rep and lap.' : !laps ? 'Getting your laps from intervals.icu…' : laps.err ? `Couldn’t get the laps: ${laps.err}` : 'intervals.icu has no laps or reps for this session. Lap your watch during intervals (or use a structured workout) and they’ll show here.'}</Small>}
           {laps && creds && <Button kind="ghost" title="Refresh laps" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => loadLaps(id, true, w.sport)} />}

@@ -73,6 +73,32 @@ export function mapLaps(j, sport) {
   }).filter(x => x.secs > 0);
 }
 
+// Second-by-second data of one activity (heart rate, speed, power, cadence), shrunk to about 300 points.
+// Returns { t: [minutes], hr, v (m/s), w, cad } with null where the watch recorded nothing.
+export async function getStreams(creds, id) {
+  const raw = String(id).replace(/^icu-/, '');
+  const j = await get(`/activity/${encodeURIComponent(raw)}/streams?types=time,heartrate,velocity_smooth,watts,cadence,distance`, creds);
+  return mapStreams(j);
+}
+export function mapStreams(j) {
+  const list = Array.isArray(j) ? j : j && typeof j === 'object' ? Object.entries(j).map(([type, data]) => ({ type, data })) : [];
+  const by = {};
+  for (const s of list) if (s && s.type && Array.isArray(s.data)) by[s.type] = s.data;
+  const time = by.time;
+  const len = time?.length || by.heartrate?.length || by.velocity_smooth?.length || by.watts?.length || 0;
+  if (!len) return null;
+  const n = Math.min(300, len), step = len / n, out = { t: [], hr: [], v: [], w: [], cad: [] };
+  const mean = (arr, a, b) => { if (!arr) return null; let s2 = 0, c = 0; for (let i = a; i < b; i++) { const x = +arr[i]; if (arr[i] != null && !isNaN(x)) { s2 += x; c++; } } return c ? s2 / c : null; };
+  for (let k = 0; k < n; k++) {
+    const a = Math.floor(k * step), b = Math.max(a + 1, Math.floor((k + 1) * step));
+    out.t.push(Math.round(((time ? +time[a] : a) / 60) * 100) / 100);
+    const r = v => (v == null ? null : Math.round(v * 100) / 100);
+    out.hr.push(r(mean(by.heartrate, a, b))); out.v.push(r(mean(by.velocity_smooth, a, b))); out.w.push(r(mean(by.watts, a, b))); out.cad.push(r(mean(by.cadence, a, b)));
+  }
+  for (const k of ['hr', 'v', 'w', 'cad']) if (!out[k].some(x => x)) out[k] = null;
+  return out;
+}
+
 // Checks the login and returns the athlete's name.
 export async function testConnection(creds) {
   const a = await get('', creds);
