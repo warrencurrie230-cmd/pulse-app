@@ -6,6 +6,7 @@ import { addDays, key, parse } from './dates';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 import { RACES, fmtTime, predictions, raceReadiness, zoneTotals } from './performance';
+import { compareSession, plannedFor } from './compliance';
 
 // The Pulse Coach page in Claude.
 export const COACH_URL = 'https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt';
@@ -244,6 +245,9 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
     if (w.rpe) s += `, RPE ${w.rpe}`;
     if (w.load) s += `, load ${Math.round(w.load)}`;
     s += ')';
+    const pdw = plan ? plannedFor(plan, w, workouts) : null;
+    if (pdw) { const c = compareSession(pdw, w); s += ` [planned: ${pdw.title}, ${pdw.min} min${pdw.intensity ? ', ' + pdw.intensity : ''}; plan match ${c?.score ?? '?'}%${c && c.lvl !== 'go' ? ': ' + c.rows.filter(r => r.status && r.status !== 'go').map(r => `${r.label} ${r.actual} vs ${r.plan}`).join(', ') : ''}]`; }
+    else if (plan && w.date >= plan.start && w.date <= plan.end) s += ' [extra, not planned]';
     const fl = feel[w.id];
     if (fl?.rpe && !w.rpe) s += ` felt ${fl.rpe}/10`;
     if (fl?.note) s += ` · athlete's note: "${fl.note}"`;

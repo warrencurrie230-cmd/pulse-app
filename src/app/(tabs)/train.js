@@ -9,6 +9,8 @@ import { DAYS, LIB, PLANS } from '../../lib/library';
 import { addDays, dow, fmtDay, key, today } from '../../lib/dates';
 import { Button, C, H2, H3, Screen, Small } from '../../components/ui';
 import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
+import { PlanVsActual } from '../../components/PlanVsActual';
+import { weekStatus } from '../../lib/compliance';
 
 const DOT = { strength: C.coral, cardio: C.go, mobility: C.mid };
 
@@ -29,6 +31,10 @@ export default function Train() {
   // This week's dates, Monday first, and what's planned on each.
   const week = DAYS.map((_, i) => { const k = key(addDays(new Date(), i - td)); return { k, ...sessionFor(data, k) }; });
   const day = week[sel];
+  // Plan vs actual for the week (coach plan only).
+  const ws = cp && data.settings.plan === 'coach' ? weekStatus(cp, workouts, week[0].k) : null;
+  const st = ws?.days[sel];
+  const MARK = { go: ['✓', C.go], mid: ['~', C.mid], low: ['✗', C.low], missed: ['✗', C.low] };
 
   return (
     <Screen title="Train">
@@ -39,11 +45,12 @@ export default function Train() {
         </Text>
       </Pressable>
 
-      <H2>Your plan</H2>
-      {cp && <Option on={data.settings.plan === 'coach'} title={`Coach: ${cp.name}`} desc={`${fmtDay(cp.start)} to ${fmtDay(cp.end)}. Built-in plan fills any days outside these dates.`} onPress={() => setPlan('coach')} />}
-      {Object.entries(PLANS).map(([k, p]) => <Option key={k} on={k === data.settings.plan} title={p.name} desc={p.desc} onPress={() => setPlan(k)} />)}
-
       <H2>This week</H2>
+      {ws && ws.due > 0 && (
+        <Small style={{ marginBottom: 8 }}>
+          {ws.done} of {ws.due} planned session{ws.due > 1 ? 's' : ''} done so far{ws.avg != null ? ` · ${ws.avg}% to plan on average` : ''}{ws.extras.length ? ` · ${ws.extras.length} extra` : ''}. ✓ on plan · ~ partly · ✗ missed or off plan.
+        </Small>
+      )}
       <View style={{ flexDirection: 'row', gap: 5 }}>
         {week.map((w, i) => {
           const on = i === sel;
@@ -52,14 +59,30 @@ export default function Train() {
               style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 14, backgroundColor: on ? C.plum : C.card, borderWidth: 2, borderColor: i === td ? C.ink : 'transparent' }}>
               <Text style={{ fontWeight: '800', color: on ? '#fff' : C.ink }}>{DAYS[i]}</Text>
               <Text numberOfLines={1} style={{ fontSize: 11, color: on ? '#fff' : C.mute }}>{w.t ? w.t.name.replace('Full body', 'FB').replace(' run', '') : 'Rest'}</Text>
-              <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: w.t ? DOT[w.t.type] : C.line }} />
+              {ws && MARK[ws.days[i].status]
+                ? <Text style={{ marginTop: 1, fontWeight: '800', fontSize: 13, color: on ? '#fff' : MARK[ws.days[i].status][1] }}>{MARK[ws.days[i].status][0]}</Text>
+                : <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: w.t ? DOT[w.t.type] : C.line }} />}
             </Pressable>
           );
         })}
       </View>
 
       <H2>{DAYS[sel]}{sel === td ? ' · today' : ''}</H2>
-      <WorkoutCard id={day.id} t={day.t} r={sel === td ? readiness(metrics, today()) : null} k={day.k} workouts={workouts} note={coachNote(day)} />
+      {st?.w ? (<>
+        <PlanVsActual cmp={st.cmp} />
+        <Button kind="ghost" title={`Open review: ${st.w.name}`} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => router.push(`/review/${st.w.id}`)} />
+      </>) : (<>
+        {st?.status === 'missed' && <Text style={{ color: C.low, fontWeight: '700', marginBottom: 8 }}>✗ No {st.pd.type === 'sport' ? '' : st.pd.type + ' '}session found for this day. If you did it, sync in Log; it may be a different sport or date in intervals.icu.</Text>}
+        <WorkoutCard id={day.id} t={day.t} r={sel === td ? readiness(metrics, today()) : null} k={day.k} workouts={workouts} note={coachNote(day)} />
+      </>)}
+      {ws && ws.extras.filter(x => x.date === day.k).map(x => (
+        <Button key={x.id} kind="ghost" title={`Extra: ${x.name} · review`} style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => router.push(`/review/${x.id}`)} />
+      ))}
+
+      <H2>Your plan</H2>
+      {cp && <Option on={data.settings.plan === 'coach'} title={`Coach: ${cp.name}`} desc={`${fmtDay(cp.start)} to ${fmtDay(cp.end)}. Built-in plan fills any days outside these dates.`} onPress={() => setPlan('coach')} />}
+      {Object.entries(PLANS).map(([k, p]) => <Option key={k} on={k === data.settings.plan} title={p.name} desc={p.desc} onPress={() => setPlan(k)} />)}
+
 
       <H2>Any workout</H2>
       {Object.entries(LIB).map(([k, t]) => (

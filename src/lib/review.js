@@ -10,14 +10,15 @@ const pace = (min, km) => { const p = min / km; return `${Math.floor(p)}:${Strin
 const PLAN_SPORT = { run: 'Run', bike: 'Bike', swim: 'Swim', strength: 'Strength', mobility: 'Mobility' };
 
 // w: the session. Returns { title, points: [{ kind: good|warn|info, text }], next }.
-export function reviewSession(w, { plan, metrics, workouts, feel }) {
+export function reviewSession(w, { plan, metrics, workouts, feel, pd: matched }) {
   const points = [], add = (kind, text) => points.push({ kind, text });
   const sport = sportOf(w);
   const f = feel?.[w.id] || {};
   const rpe = f.rpe ?? w.rpe;
 
   // 1. Against the plan.
-  const pd = plan ? planDay(plan, w.date) : null;
+  // The planned session this one was matched to (see compliance.js), or null if it was extra.
+  const pd = matched !== undefined ? matched : plan ? planDay(plan, w.date) : null;
   if (pd && pd.type !== 'rest') {
     const same = PLAN_SPORT[pd.type] === sport || pd.type === 'sport';
     if (!same) add('info', `Planned was ${pd.title} (${pd.type}); you did ${sport.toLowerCase()} instead.`);
@@ -29,7 +30,9 @@ export function reviewSession(w, { plan, metrics, workouts, feel }) {
     }
     if (rpe && /easy|recovery|zone ?[12]\b|z[12]\b/i.test(pd.intensity) && rpe >= 7) add('warn', `This was meant to be easy but felt ${rpe}/10. Easy days build fitness only if they stay easy: slow down next time.`);
     if (rpe && /hard|threshold|interval|vo2|zone ?[45]|z[45]/i.test(pd.intensity) && rpe <= 4) add('info', `A hard session that felt only ${rpe}/10: you may be ready for a bit more next time.`);
-  } else if (pd?.type === 'rest') add('info', 'This was planned as a rest day. One extra session is fine; make sure you still get rest days in.');
+  } else if (plan && planDay(plan, w.date)?.type === 'rest') add('info', 'This was planned as a rest day. One extra session is fine; make sure you still get rest days in.');
+  else if (matched === null && plan && planDay(plan, w.date)) add('info', 'An extra session on top of the one planned today.');
+  else if (pd?.type === 'rest') add('info', 'This was planned as a rest day. One extra session is fine; make sure you still get rest days in.');
   else if (plan) add('info', 'Not in your plan: counted as extra training.');
 
   // 2. Against your recent sessions of the same sport (last 8 weeks).
@@ -89,14 +92,15 @@ export function reviewSession(w, { plan, metrics, workouts, feel }) {
 }
 
 // Text to paste into Pulse Coach for a full review.
-export function reviewText(w, rv, plan) {
-  const pd = plan ? planDay(plan, w.date) : null;
+export function reviewText(w, rv, plan, matched, cmp) {
+  const pd = matched !== undefined ? matched : plan ? planDay(plan, w.date) : null;
   const sets = w.sets?.length ? '\nSets: ' + Object.entries(w.sets.reduce((a, x) => ((a[x.ex] = a[x.ex] || []).push(`${x.w}×${x.r}`), a), {})).map(([e, v]) => `${e} ${v.join(' ')}`).join('; ') : '';
   return [
     'Please review this session and tell me what to change next time.',
     '',
     `SESSION ${w.date}: ${w.name} (${[w.min && `${w.min} min`, w.km && `${w.km} km`, w.hr && `avg HR ${w.hr}`, rv.rpe && `felt ${rv.rpe}/10`, w.load && `load ${Math.round(w.load)}`].filter(Boolean).join(', ')})${sets}`,
     pd ? `PLANNED: ${pd.title} (${pd.type}, ${pd.min} min${pd.intensity ? `, ${pd.intensity}` : ''})${pd.target ? ` ${pd.target}` : ''}` : 'PLANNED: nothing (extra session)',
+    ...(cmp ? [`PLAN VS ACTUAL (${cmp.score ?? '?'}% match): ` + [...cmp.rows.map(r => `${r.label} planned ${r.plan}, done ${r.actual}`), ...(cmp.lifts || []).map(l => `${l.name} planned ${l.plan}, done ${l.actual}`)].join('; ')] : []),
     'PULSE NOTES: ' + rv.points.map(p => p.text).join(' '),
   ].join('\n');
 }

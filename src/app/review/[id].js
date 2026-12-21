@@ -10,6 +10,8 @@ import { copy } from '../../lib/clipboard';
 import { fmtDay } from '../../lib/dates';
 import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
 import { ZoneBar } from '../../components/Performance';
+import { PlanVsActual } from '../../components/PlanVsActual';
+import { compareSession, plannedFor } from '../../lib/compliance';
 
 const MARK = { good: ['✓', C.go], warn: ['!', C.mid], info: ['•', C.mute] };
 const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
@@ -26,11 +28,13 @@ export default function Review() {
   if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
 
   const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
-  const rv = reviewSession(w, { plan: data.coachPlan, metrics, workouts, feel });
+  const pd = plannedFor(data.coachPlan, w, workouts);
+  const cmp = compareSession(pd, w);
+  const rv = reviewSession(w, { plan: data.coachPlan, metrics, workouts, feel, pd });
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
-    const t = reviewText(w, rv, data.coachPlan);
+    const t = reviewText(w, rv, data.coachPlan, pd, cmp);
     try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: on the Coach tab, paste it into the message box and tap Send.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
   };
@@ -41,6 +45,9 @@ export default function Review() {
       <Small>{fmtDay(w.date)}</Small>
       <H3 style={{ fontSize: 22 }}>{w.name}</H3>
       <Small>{summary(w)}</Small>
+
+      {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
+      {!cmp && data.coachPlan && <Small style={{ marginTop: 12 }}>Not matched to a planned session: counted as extra training.</Small>}
 
       {(w.hrZ || w.pwrZ || w.paceZ || w.np) && (<>
         <H2>Zones</H2>
