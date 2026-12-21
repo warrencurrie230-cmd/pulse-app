@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useData } from '../lib/store';
 import { addDays, fmtDay, key, parse, today } from '../lib/dates';
-import { RACES, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
+import { RACES, RACE_GROUPS, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
 import { FitnessChart, ZoneBar } from '../components/Performance';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
 
@@ -20,7 +20,7 @@ const Num = ({ v, label, color = C.ink }) => (
 );
 
 function RaceEditor({ race, onSave, onCancel }) {
-  const [f, setF] = useState({ name: race?.name || '', date: race?.date || '', kind: race?.kind || 'olympic' });
+  const [f, setF] = useState({ name: race?.name || '', date: race?.date || '', kind: race?.kind && !RACES[race.kind]?.hidden ? race.kind : race?.kind === 'olympic' ? '5150' : race?.kind === 'half_ironman' ? '70.3' : race?.kind === 'ironman' ? '140.6' : race?.kind || '5150' });
   const [err, setErr] = useState(null);
   const save = () => {
     const d = f.date.trim();
@@ -32,7 +32,12 @@ function RaceEditor({ race, onSave, onCancel }) {
     <Card>
       <H3>Your next race</H3>
       <Small style={{ marginTop: 8 }}>Type of race</Small>
-      <Row style={{ marginTop: 6 }}>{Object.entries(RACES).map(([k, r]) => <Chip key={k} label={r.label} on={f.kind === k} onPress={() => setF(x => ({ ...x, kind: k }))} />)}</Row>
+      {RACE_GROUPS.map(g => (
+        <View key={g} style={{ marginTop: 8 }}>
+          <Text style={{ color: C.mute, fontSize: 13, fontWeight: '600' }}>{g}</Text>
+          <Row style={{ marginTop: 4 }}>{Object.entries(RACES).filter(([, r]) => r.group === g && !r.hidden).map(([k, r]) => <Chip key={k} label={r.label} on={f.kind === k} onPress={() => setF(x => ({ ...x, kind: k }))} />)}</Row>
+        </View>
+      ))}
       <Field label="Race name (optional)" value={f.name} onChangeText={v => setF(x => ({ ...x, name: v }))} placeholder="e.g. Bay Triathlon" style={{ marginTop: 12, minWidth: 0 }} />
       <Field label="Date (year-month-day)" value={f.date} onChangeText={v => setF(x => ({ ...x, date: v }))} placeholder={key(addDays(new Date(), 70))} style={{ marginTop: 10, minWidth: 0 }} />
       {err && <Text style={{ color: C.low, marginTop: 8 }}>{err}</Text>}
@@ -90,6 +95,25 @@ export default function Performance() {
               <Small style={{ fontSize: 13, marginTop: 2 }}>{p.text}</Small>
             </View>
           ))}
+          {rr.legs.some(l => l.time) && (
+            <View style={{ marginTop: 12 }}>
+              <Text style={{ fontWeight: '700', color: C.ink }}>Predicted race time</Text>
+              {rr.legs.map(l => (
+                <Row key={l.sport} style={{ justifyContent: 'space-between', paddingVertical: 4, borderTopWidth: 1, borderTopColor: C.line }}>
+                  <Text style={{ color: C.ink }}>{l.sport} {l.label}</Text>
+                  <Text style={{ color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{l.time ? fmtTime(l.time) : 'not enough data'}</Text>
+                </Row>
+              ))}
+              {rr.legs.length > 1 && rr.legs.every(l => l.time) && (<>
+                <Row style={{ justifyContent: 'space-between', paddingVertical: 4, borderTopWidth: 1, borderTopColor: C.line }}>
+                  <Text style={{ color: C.ink, fontWeight: '700' }}>Legs added up</Text>
+                  <Text style={{ color: C.ink, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmtTime(rr.legs.reduce((a, l) => a + l.time, 0))}</Text>
+                </Row>
+                <Small style={{ fontSize: 13 }}>Each leg as if done fresh. Add transitions, and expect the run off the bike to be slower, more so in longer races.</Small>
+              </>)}
+              {rr.legs.some(l => !l.time) && <Small style={{ fontSize: 13 }}>A leg needs at least one recent outdoor session of that sport with distance (runs 3 km+, rides 15 km+, swims 400 m+).</Small>}
+            </View>
+          )}
           <View style={{ marginTop: 12, backgroundColor: C.bg, borderRadius: 12, padding: 10 }}>
             <Text style={{ fontWeight: '700', color: C.ink }}>Biggest gain</Text>
             <Text style={{ color: C.ink, marginTop: 2 }}>{rr.tip}</Text>

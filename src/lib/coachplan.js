@@ -170,10 +170,12 @@ function performanceLines(metrics, workouts, plan, race, today) {
   if (race && race.date >= today && RACES[race.kind]) {
     const rr = raceReadiness(race, metrics, workouts, plan);
     out.push(`Target race: ${race.name ? race.name + ', ' : ''}${RACES[race.kind].label} on ${race.date}${rr ? ` (race readiness ${rr.score}/100: ${rr.parts.map(p => `${p.key.toLowerCase()} ${p.score}`).join(', ')})` : ''}`);
+    if (rr?.legs.some(l => l.time)) out.push('Predicted race legs (each as if fresh): ' + rr.legs.map(l => `${l.sport.toLowerCase()} ${l.label} ${l.time ? fmtTime(l.time) : 'not enough data'}`).join('; '));
   }
   const pr = predictions(metrics, workouts);
   const runs = pr.run.filter(r => r.vo2 || r.recent).map(r => `${r.label} ${[r.vo2 && fmtTime(r.vo2) + ' (VO2 max ' + pr.vo2 + ')', r.recent && fmtTime(r.recent) + ' (recent runs)'].filter(Boolean).join(' / ')}`);
   if (runs.length) out.push('Predicted run times: ' + runs.join('; '));
+  for (const [sp, name] of [['bike', 'ride'], ['swim', 'swim']]) { const rows = pr[sp].filter(r => r.recent); if (rows.length) out.push(`Predicted ${name} times: ` + rows.map(r => `${r.label} ${fmtTime(r.recent)}`).join('; ')); }
   const from = key(addDays(parse(today), -27));
   for (const [sp, f, name] of [['bike', 'hrZ', 'Bike HR'], ['bike', 'pwrZ', 'Bike power'], ['run', 'hrZ', 'Run HR'], ['run', 'paceZ', 'Run pace'], ['swim', 'paceZ', 'Swim pace'], ['swim', 'hrZ', 'Swim HR']]) {
     const z = zoneTotals(workouts, from, today, f, sp);

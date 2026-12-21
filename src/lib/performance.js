@@ -117,57 +117,70 @@ export function timeFromVo2(vo2, km) {
 // Riegel's formula: from one effort to another distance.
 const riegel = (min, km, toKm, e = 1.06) => min * Math.pow(toKm / km, e);
 
-export const RUN_DISTANCES = [['5 km', 5], ['10 km', 10], ['Half marathon', 21.0975], ['Marathon', 42.195]];
-export const SWIM_DISTANCES = [['750 m', 0.75], ['1500 m', 1.5], ['1.9 km', 1.9], ['3.8 km', 3.8]];
-export const BIKE_DISTANCES = [['20 km', 20], ['40 km', 40], ['90 km', 90], ['180 km', 180]];
+export const RUN_DISTANCES = [['5 km', 5], ['10 km', 10], ['21.1 km', 21.0975], ['42.2 km', 42.195]];
+export const SWIM_DISTANCES = [['400 m', 0.4], ['1 km', 1], ['1.5 km', 1.5], ['2 km', 2], ['2.5 km', 2.5], ['3 km', 3], ['4 km', 4], ['5 km', 5]];
+export const BIKE_DISTANCES = [['20 km', 20], ['40 km', 40], ['55 km', 55], ['106 km', 106]];
+
+// One sport at one distance, as it stood on asOf: { vo2, recent } in minutes (vo2 is for runs only).
+const FROM = { Run: [3, 60, 1.06], Swim: [0.4, 10, 1.04], Bike: [15, 300, 1.03] }; // shortest and longest session used, Riegel exponent
+export function predictAt(metrics, workouts, sport, km, asOf = key(new Date())) {
+  const since = key(addDays(parse(asOf), -84));
+  const vo2Day = Object.keys(metrics).filter(d => d <= asOf && metrics[d].vo2max).sort().pop();
+  const vo2 = sport === 'Run' && vo2Day ? metrics[vo2Day].vo2max : null;
+  const [minKm, maxKm, e] = FROM[sport];
+  const ps = workouts.filter(w => w.date >= since && w.date <= asOf && sportOf(w) === sport && w.km >= minKm && w.km <= maxKm && w.min && !/virtual/i.test(w.sport || ''))
+    .map(w => riegel(w.min, w.km, km, e));
+  return { vo2: vo2 ? timeFromVo2(vo2, km) : null, recent: ps.length ? Math.min(...ps) : null };
+}
+// The single best estimate: the faster of the two for runs.
+export const bestOf = p => (p.recent && p.vo2 ? Math.min(p.recent, p.vo2) : p.recent ?? p.vo2 ?? null);
 
 // Predicted times from your watch's VO2 max and from your best recent sessions.
 // asOf: work them out as they stood on that date (for week-on-week changes). Defaults to today.
 export function predictions(metrics, workouts, asOf = key(new Date())) {
-  const since = key(addDays(parse(asOf), -84));
-  workouts = workouts.filter(w => w.date <= asOf);
   const vo2Day = Object.keys(metrics).filter(d => d <= asOf && metrics[d].vo2max).sort().pop();
-  const vo2 = vo2Day ? metrics[vo2Day].vo2max : null;
-  const best = (sport, minKm, maxKm, toKm, e) => {
-    const list = workouts.filter(w => w.date >= since && sportOf(w) === sport && w.km >= minKm && w.min && !/virtual/i.test(w.sport || ''));
-    const ps = list.filter(w => w.km <= maxKm).map(w => riegel(w.min, w.km, toKm, e));
-    return ps.length ? Math.min(...ps) : null;
-  };
-  const run = RUN_DISTANCES.map(([label, km]) => ({ label, vo2: vo2 ? timeFromVo2(vo2, km) : null, recent: best('Run', 3, 60, km) }));
-  const swim = SWIM_DISTANCES.map(([label, km]) => ({ label, recent: best('Swim', 0.4, 10, km, 1.04) }));
-  const bike = BIKE_DISTANCES.map(([label, km]) => ({ label, recent: best('Bike', 15, 300, km, 1.03) }));
-  return { vo2, vo2Day, run, swim, bike };
+  const at = (sport, list) => list.map(([label, km]) => ({ label, km, ...predictAt(metrics, workouts, sport, km, asOf) }));
+  return { vo2: vo2Day ? metrics[vo2Day].vo2max : null, vo2Day, run: at('Run', RUN_DISTANCES), swim: at('Swim', SWIM_DISTANCES), bike: at('Bike', BIKE_DISTANCES) };
 }
 
-// Predicted times now and at an earlier date, for the distances that matter: your race's legs, or 5 km, 10 km,
-// 1500 m swim and 40 km ride. Each: { sport, label, now, before } in minutes (faster is smaller).
+// Predicted times now and at an earlier date, for the distances that matter: each leg of your race, or 5 km and 10 km runs,
+// a 1.5 km swim and a 40 km ride. Each: { sport, label, now, before } in minutes (faster is smaller).
+const LEG = { swim: 'Swim', bike: 'Bike', run: 'Run' };
+const kmLabel = km => (km < 1 ? `${Math.round(km * 1000)} m` : `${Math.round(km * 10) / 10} km`);
 export function predictionChanges(metrics, workouts, now, before, race) {
-  const a = predictions(metrics, workouts, now), b = predictions(metrics, workouts, before);
-  const val = (p, sp, i) => { const r = p[sp][i]; return sp === 'run' ? (r.recent && r.vo2 ? Math.min(r.recent, r.vo2) : r.recent ?? r.vo2) : r.recent; };
-  const need = RACES[race?.kind]?.need;
-  const pickRun = need?.run ? (need.run >= 30 ? [3] : need.run >= 15 ? [2] : need.run >= 8 ? [1] : [0]) : [0, 1];
-  const pickSwim = need?.swim ? [need.swim >= 3 ? 3 : need.swim >= 1.7 ? 2 : need.swim >= 1.2 ? 1 : 0] : need ? [] : [1];
-  const pickBike = need?.bike ? [need.bike >= 150 ? 3 : need.bike >= 70 ? 2 : need.bike >= 30 ? 1 : 0] : need ? [] : [1];
+  const legs = RACES[race?.kind]?.legs || { swim: 1.5, bike: 40, run: [5, 10] };
   const out = [];
-  for (const [sp, idx, name] of [['swim', pickSwim, 'Swim'], ['bike', pickBike, 'Bike'], ['run', need && !need.run ? [] : pickRun, 'Run']])
-    for (const i of idx) { const n = val(a, sp, i); if (n) out.push({ sport: name, label: a[sp][i].label, now: n, before: val(b, sp, i) }); }
+  for (const sp of ['swim', 'bike', 'run']) for (const km of [].concat(legs[sp] || [])) {
+    const n = bestOf(predictAt(metrics, workouts, LEG[sp], km, now));
+    if (n) out.push({ sport: LEG[sp], label: kmLabel(km), now: n, before: bestOf(predictAt(metrics, workouts, LEG[sp], km, before)) });
+  }
   return out;
 }
 
 // ---------- Race readiness ----------
 // need: the longest single session to have done recently, per sport (km). ctl: fitness to aim for on race day.
+// legs: the race distances (km). group: how the race picker groups them. hidden: older race types, kept so a saved race still works.
+const swimRace = km => ({ label: `${kmLabel(km)} swim`, group: 'Swim', legs: { swim: km }, need: { swim: Math.round(Math.min(km, Math.max(km * 0.85, 0.4)) * 10) / 10 }, ctl: Math.round(20 + km * 5), form: [0, 20] });
+const rideRace = (km, need, ctl) => ({ label: `${km} km ride`, group: 'Ride', legs: { bike: km }, need: { bike: need }, ctl, form: km > 50 ? [5, 25] : [0, 20] });
 export const RACES = {
-  '5k': { label: '5 km run', need: { run: 5 }, ctl: 30, form: [0, 20] },
-  '10k': { label: '10 km run', need: { run: 10 }, ctl: 35, form: [0, 20] },
-  half: { label: 'Half marathon', need: { run: 16 }, ctl: 45, form: [5, 25] },
-  marathon: { label: 'Marathon', need: { run: 30 }, ctl: 60, form: [5, 25] },
-  sprint: { label: 'Sprint triathlon', need: { swim: 0.75, bike: 20, run: 5 }, ctl: 35, form: [0, 20] },
-  olympic: { label: 'Olympic triathlon', need: { swim: 1.5, bike: 40, run: 10 }, ctl: 50, form: [5, 20] },
-  half_ironman: { label: '70.3 / half Ironman', need: { swim: 1.9, bike: 75, run: 16 }, ctl: 65, form: [5, 25] },
-  ironman: { label: 'Ironman', need: { swim: 3.2, bike: 150, run: 28 }, ctl: 85, form: [10, 25] },
-  ride: { label: 'Cycling event (~100 km)', need: { bike: 80 }, ctl: 50, form: [5, 25] },
-  swim: { label: 'Open-water swim', need: { swim: 2 }, ctl: 30, form: [0, 20] },
+  5150: { label: '5150 triathlon', group: 'Triathlon', legs: { swim: 1.5, bike: 40, run: 10 }, need: { swim: 1.5, bike: 40, run: 10 }, ctl: 50, form: [5, 20] },
+  '70.3': { label: '70.3 triathlon', group: 'Triathlon', legs: { swim: 1.9, bike: 90, run: 21.0975 }, need: { swim: 1.9, bike: 75, run: 16 }, ctl: 65, form: [5, 25] },
+  '140.6': { label: '140.6 triathlon', group: 'Triathlon', legs: { swim: 3.8, bike: 180, run: 42.195 }, need: { swim: 3.2, bike: 150, run: 28 }, ctl: 85, form: [10, 25] },
+  '5k': { label: '5 km run', group: 'Run', legs: { run: 5 }, need: { run: 5 }, ctl: 30, form: [0, 20] },
+  '10k': { label: '10 km run', group: 'Run', legs: { run: 10 }, need: { run: 10 }, ctl: 35, form: [0, 20] },
+  half: { label: '21.1 km run', group: 'Run', legs: { run: 21.0975 }, need: { run: 16 }, ctl: 45, form: [5, 25] },
+  marathon: { label: '42.2 km run', group: 'Run', legs: { run: 42.195 }, need: { run: 30 }, ctl: 60, form: [5, 25] },
+  ride20: rideRace(20, 20, 30), ride40: rideRace(40, 35, 40), ride55: rideRace(55, 45, 45), ride106: rideRace(106, 80, 55),
+  swim04: swimRace(0.4), swim1: swimRace(1), swim15: swimRace(1.5), swim2: swimRace(2), swim25: swimRace(2.5), swim3: swimRace(3), swim4: swimRace(4), swim5: swimRace(5),
 };
+// Older race types, mapped onto the new ones.
+RACES.olympic = { ...RACES[5150], hidden: true };
+RACES.half_ironman = { ...RACES['70.3'], hidden: true };
+RACES.ironman = { ...RACES['140.6'], hidden: true };
+RACES.sprint = { label: 'Sprint triathlon', group: 'Triathlon', legs: { swim: 0.75, bike: 20, run: 5 }, need: { swim: 0.75, bike: 20, run: 5 }, ctl: 35, form: [0, 20], hidden: true };
+RACES.ride = { ...RACES.ride106, hidden: true };
+RACES.swim = { ...RACES.swim2, hidden: true };
+export const RACE_GROUPS = ['Triathlon', 'Run', 'Ride', 'Swim'];
 
 export function raceReadiness(race, metrics, workouts, plan) {
   const R = RACES[race?.kind];
@@ -212,5 +225,7 @@ export function raceReadiness(race, metrics, workouts, plan) {
     Consistency: 'Aim for at least 3 sessions every week; regular training beats occasional big weeks.',
     Freshness: onDay && onDay.tsb < R.form[0] ? 'You’d arrive tired. Ask your coach to taper (cut volume) in the last 7–10 days.' : 'You’d arrive very fresh but may lose some fitness: keep a little intensity in race week.',
   }[weakest.key];
-  return { R, daysTo, score, parts, onDay, tip, lvl: score >= 75 ? 'go' : score >= 50 ? 'mid' : 'low' };
+  // Predicted time for each leg, from today's fitness.
+  const legs = ['swim', 'bike', 'run'].filter(sp => R.legs[sp]).map(sp => ({ sport: LEG[sp], km: R.legs[sp], label: kmLabel(R.legs[sp]), time: bestOf(predictAt(metrics, workouts, LEG[sp], R.legs[sp])) }));
+  return { R, daysTo, score, parts, onDay, tip, legs, lvl: score >= 75 ? 'go' : score >= 50 ? 'mid' : 'low' };
 }
