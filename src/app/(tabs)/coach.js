@@ -56,7 +56,7 @@ export default function Coach() {
       const p = importPlan(t);
       setText('');
       setMsg({ at: 'import', ok: true, text: p.version > 1
-        ? `Updated plan imported (version ${p.version}). Today and Train now show the changes. Next: tap Send next 7 days to Garmin below so your watch has the new sessions.`
+        ? `Updated plan imported (version ${p.version}). Today and Train now show the changes${p.checkins?.length ? ', and your coach’s weekly analysis is in Progress → Weekly report' : ''}. Next: tap Send next 7 days to Garmin below so your watch has the new sessions.`
         : `Imported “${p.name}”: ${p.days.length} days from ${fmtDay(p.start)}. It now drives Today and Train.` });
     } catch (e) { setMsg({ at: 'import', ok: false, text: e.message }); }
   };

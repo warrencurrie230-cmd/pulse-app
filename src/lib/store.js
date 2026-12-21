@@ -26,7 +26,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [] };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -132,7 +132,12 @@ export function DataProvider({ children }) {
       deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),
       setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
       // Reads the pasted plan; throws an Error with a readable message if it isn't one.
-      importPlan: text => { const p = readPlan(text); update(d => ({ coachPlan: p, settings: { ...d.settings, plan: 'coach' } })); return p; },
+      importPlan: text => {
+        const { checkins, ...p } = readPlan(text);
+        // Weekly analyses are kept even when the plan is later replaced or removed.
+        update(d => ({ coachPlan: p, settings: { ...d.settings, plan: 'coach' }, checkins: [...checkins, ...(d.checkins || []).filter(c => !checkins.some(x => x.id === c.id))].sort((a, b) => b.t - a.t).slice(0, 60) }));
+        return { ...p, checkins };
+      },
       // Food log: entries by date, plus foods you've saved for quick adding.
       addFood: (dt, e) => update(d => ({ food: { ...d.food, [dt]: [...(d.food[dt] || []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: Date.now(), ...e }] } })),
       deleteFood: (dt, id) => update(d => ({ food: { ...d.food, [dt]: (d.food[dt] || []).filter(e => e.id !== id) } })),

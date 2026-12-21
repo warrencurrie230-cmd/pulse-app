@@ -50,6 +50,10 @@ export function readPlan(text) {
     rules: (Array.isArray(p.rules) ? p.rules : []).map(String),
     review: String(p.review || ''),
     mealPlan: readMeals(p.mealPlan),
+    // The coach's weekly check-in analyses that came with the plan (kept by Pulse in its own list).
+    checkins: (Array.isArray(p.checkins) ? p.checkins : []).filter(c => c && c.text && num(c.t)).map(c => ({
+      id: String(c.id || c.t), t: num(c.t), version: num(c.version), text: String(c.text).slice(0, 4000), changes: (Array.isArray(c.changes) ? c.changes : []).map(String).slice(0, 20),
+    })),
     version: Math.max(1, Math.round(num(p.version) ?? 1)),
     updated: num(p.updated) ?? num(p.created) ?? Date.now(),
     imported: Date.now(),

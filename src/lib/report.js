@@ -2,6 +2,9 @@
 import { addDays, dow, key } from './dates';
 import { loadByDay, readiness } from './coach';
 import { targets, totals } from './nutrition';
+import { compareSession, plannedFor } from './compliance';
+import { sportOf } from './coachplan';
+import { intensitySplit } from './performance';
 
 const avg = xs => { const v = xs.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const r1 = x => (x == null ? null : Math.round(x * 10) / 10);
@@ -17,7 +20,7 @@ function recovery(metrics, days) {
 }
 
 // offset 0 = this week, -1 = last week, and so on.
-export function weekReport({ metrics, workouts, plan, food = {} }, offset = 0) {
+export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, checkins = [] }, offset = 0) {
   const days = weekDays(offset), prev = weekDays(offset - 1), t = key(new Date());
   const from = days[0], to = days[6];
   const list = workouts.filter(w => w.date >= from && w.date <= to);
@@ -53,9 +56,36 @@ export function weekReport({ metrics, workouts, plan, food = {} }, offset = 0) {
   const kcalTarget = avg(eat.map(e => e.tg.kcal)), proteinTarget = avg(eat.map(e => e.tg.protein));
   const lowProtein = eat.filter(e => e.protein < e.tg.protein * 0.9).length;
 
+  // How well sessions matched the plan (Pulse's plan-vs-actual score, averaged).
+  const scores = list.map(w => { const pd = plan ? plannedFor(plan, w, workouts) : null; return pd ? compareSession(pd, w)?.score : null; }).filter(x => x != null);
+  const match = scores.length ? Math.round(avg(scores)) : null;
+
+  // Swim, bike and run: sessions, distance and time.
+  const bySport = {};
+  for (const w of list) {
+    const sp = sportOf(w);
+    if (!['Swim', 'Bike', 'Run'].includes(sp)) continue;
+    const b = (bySport[sp] = bySport[sp] || { n: 0, km: 0, min: 0 });
+    b.n++; b.km += +w.km || 0; b.min += +w.min || 0;
+  }
+
+  // Easy, moderate and hard time, from heart-rate zones (power or pace when there's no heart rate).
+  const zsecs = [0, 0, 0, 0, 0];
+  for (const w of list) { const z = w.hrZ || w.pwrZ || w.paceZ; if (z) z.forEach((v, i) => { zsecs[Math.min(i, 4)] += +v || 0; }); }
+  const zall = zsecs.reduce((a, b) => a + b, 0);
+  const split = zall ? { ...intensitySplit({ secs: zsecs, all: zall }), mins: [zsecs[0] + zsecs[1], zsecs[2], zsecs[3] + zsecs[4]].map(x => Math.round(x / 60)) } : null;
+
+  // The coach's reviews of this week's sessions.
+  const rated = list.filter(w => reviews[w.id]).sort((a, b) => a.date.localeCompare(b.date)).map(w => ({ id: w.id, date: w.date, name: w.name, ...reviews[w.id] }));
+
+  // The coach's weekly analysis: the check-in done in this week (a Monday check-in counts for the week before).
+  const coach = checkins.filter(c => { const d = new Date(c.t), k = key(addDays(d, dow(d) === 0 ? -1 : 0)); return k >= from && k <= to; }).sort((a, b) => b.t - a.t)[0] || null;
+
   // Plain-English highlights
   const notes = [];
   if (planned.length) notes.push(`${hit} of ${planned.length} planned sessions done${hit === planned.length ? '. Spot on.' : '.'}`);
+  if (match != null) notes.push(`Sessions matched the plan ${match}% on average${match >= 90 ? ': well executed.' : match >= 75 ? '.' : ': check the sessions marked ~ or ✗ on Train.'}`);
+  if (split && split.easy < 70 && list.some(w => ['Swim', 'Bike', 'Run'].includes(sportOf(w)))) notes.push(`Only ${split.easy}% of your cardio time was easy (about 80% is typical). Keep easy days easy.`);
   if (prs.length) notes.push(`New best${prs.length > 1 ? 's' : ''}: ${prs.slice(0, 4).join(', ')}.`);
   if (rec.hrv != null && before.hrv != null && Math.abs(rec.hrv - before.hrv) >= 3) notes.push(`HRV ${rec.hrv > before.hrv ? 'up' : 'down'} ${Math.round(Math.abs(rec.hrv - before.hrv))} ms on the week before${rec.hrv > before.hrv ? ': recovering well.' : ': watch your sleep and stress.'}`);
   if (rec.sleep != null && rec.sleep < 7) notes.push(`Sleep averaged ${r1(rec.sleep)} h. Aim for 7–9 h to recover and keep hunger in check.`);
@@ -69,6 +99,6 @@ export function weekReport({ metrics, workouts, plan, food = {} }, offset = 0) {
     load: Math.round(days.reduce((s, d) => s + (loads[d] || 0), 0)), volume: Math.round(volume), byType, prs, planned: planned.length, hit,
     rec, before, weight: wNow ?? null,
     food: { days: fed.length, kcal: kcal && Math.round(kcal), protein: protein && Math.round(protein), kcalTarget: kcalTarget && Math.round(kcalTarget), proteinTarget: proteinTarget && Math.round(proteinTarget) },
-    notes,
+    notes, match, bySport, split, rated, coach,
   };
 }

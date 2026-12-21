@@ -1,6 +1,7 @@
 // The weekly report card at the top of Progress, with arrows to go back through earlier weeks.
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { useData } from '../lib/store';
 import { weekReport } from '../lib/report';
 import { fmtDay } from '../lib/dates';
@@ -29,10 +30,26 @@ function Change({ now, before, unit, higherGood, dec = 0 }) {
   );
 }
 
+// The coach's written analysis from the Sunday check-in for this week.
+function CoachAnalysis({ c, current }) {
+  if (!c) return current ? <Small style={{ marginTop: 12 }}>Your coach’s analysis of the week appears here after your Sunday check-in.</Small> : null;
+  return (
+    <View style={{ marginTop: 12, borderLeftWidth: 4, borderLeftColor: C.coral, paddingLeft: 12 }}>
+      <Text style={{ fontWeight: '800', color: C.ink }}>Coach’s analysis</Text>
+      <Small style={{ fontSize: 12 }}>{new Date(c.t).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}{c.version ? ` · plan version ${c.version}` : ''}</Small>
+      <Text style={{ color: C.ink, fontSize: 15, lineHeight: 21, marginTop: 6 }}>{c.text}</Text>
+      {c.changes.length > 0 && (<>
+        <Text style={{ fontWeight: '700', color: C.ink, marginTop: 8 }}>What changed for next week</Text>
+        {c.changes.map((x, i) => <Text key={i} style={{ color: C.ink, fontSize: 14, lineHeight: 20, marginTop: 2 }}>• {x}</Text>)}
+      </>)}
+    </View>
+  );
+}
+
 export function WeeklyReport() {
   const { metrics, workouts, data } = useData();
   const [off, setOff] = useState(0);
-  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food }, off);
+  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food, reviews: data.coachReviews || {}, checkins: data.checkins || [] }, off);
   const types = Object.entries(r.byType).map(([t, n]) => `${n} ${t}`).join(' · ');
 
   return (
@@ -52,6 +69,8 @@ export function WeeklyReport() {
         </View>
       )}
 
+      <CoachAnalysis c={r.coach} current={off === 0} />
+
       <Text style={{ fontWeight: '700', color: C.ink, marginTop: 14 }}>Training</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
         <Num v={r.planned ? `${r.hit}/${r.planned}` : r.sessions} label={r.planned ? 'planned sessions done' : 'sessions'} />
@@ -62,6 +81,42 @@ export function WeeklyReport() {
         {r.planned ? <Num v={r.sessions} label="sessions in all" /> : <Num v={r.daysTrained} label="days trained" />}
       </View>
       {types ? <Small style={{ marginTop: 6 }}>{types}</Small> : null}
+      {r.match != null && <Row style={{ justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line, marginTop: 8 }}>
+        <Text style={{ color: C.ink }}>Average plan match</Text>
+        <Text style={{ color: r.match >= 90 ? C.go : r.match >= 75 ? C.mid : C.low, fontWeight: '800' }}>{r.match}%</Text>
+      </Row>}
+
+      {Object.keys(r.bySport).length > 0 && (<>
+        <Text style={{ fontWeight: '700', color: C.ink, marginTop: 14 }}>By sport</Text>
+        {['Swim', 'Bike', 'Run'].filter(sp => r.bySport[sp]).map(sp => { const b = r.bySport[sp]; return (
+          <Row key={sp} style={{ justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line }}>
+            <Text style={{ color: C.ink }}>{sp} <Text style={{ color: C.mute }}>× {b.n}</Text></Text>
+            <Text style={{ color: C.ink, fontWeight: '700' }}>{b.km ? (sp === 'Swim' ? `${Math.round(b.km * 1000).toLocaleString()} m` : `${r1(b.km)} km`) + ' · ' : ''}{Math.floor(b.min / 60)}h {Math.round(b.min % 60)}m</Text>
+          </Row>); })}
+      </>)}
+
+      {r.split && (<>
+        <Text style={{ fontWeight: '700', color: C.ink, marginTop: 14 }}>Easy vs hard</Text>
+        <View style={{ flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', marginTop: 8, gap: 2 }} accessibilityLabel={`Easy ${r.split.easy}%, moderate ${r.split.mid}%, hard ${r.split.hard}%`}>
+          {[[r.split.easy, '#84b9f3'], [r.split.mid, '#2370cd'], [r.split.hard, '#0e3d7e']].filter(([v]) => v > 0).map(([v, c], i) => <View key={i} style={{ flex: v, backgroundColor: c }} />)}
+        </View>
+        <Row style={{ justifyContent: 'space-between', marginTop: 6 }}>
+          {[['Easy (Z1–2)', r.split.easy, r.split.mins[0], '#84b9f3'], ['Moderate (Z3)', r.split.mid, r.split.mins[1], '#2370cd'], ['Hard (Z4+)', r.split.hard, r.split.mins[2], '#0e3d7e']].map(([l, v, m, c]) => (
+            <View key={l}><Text style={{ color: C.ink, fontSize: 13 }}><Text style={{ color: c }}>■</Text> {l}</Text><Text style={{ color: C.ink, fontWeight: '700' }}>{v}% <Text style={{ fontWeight: '400', color: C.mute, fontSize: 13 }}>{m} min</Text></Text></View>
+          ))}
+        </Row>
+        <Small style={{ marginTop: 6 }}>{r.split.note}</Small>
+      </>)}
+
+      {r.rated.length > 0 && (<>
+        <Text style={{ fontWeight: '700', color: C.ink, marginTop: 14 }}>Coach’s session reviews</Text>
+        {r.rated.map(x => (
+          <Pressable key={x.id} onPress={() => router.push(`/review/${x.id}`)} accessibilityRole="button" style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line }}>
+            <Text style={{ color: C.ink }}><Text style={{ color: C.mid }}>{'★'.repeat(x.rating)}{'☆'.repeat(5 - x.rating)}</Text>  {fmtDay(x.date)} · {x.name}</Text>
+            <Small>{x.headline} ›</Small>
+          </Pressable>
+        ))}
+      </>)}
 
       <Text style={{ fontWeight: '700', color: C.ink, marginTop: 14 }}>Recovery <Text style={{ fontWeight: '400', color: C.mute, fontSize: 13 }}>(weekly average, change on the week before)</Text></Text>
       {[['Readiness', r.rec.ready, r.before.ready, '', true], ['HRV', r.rec.hrv, r.before.hrv, ' ms', true], ['Resting HR', r.rec.rhr, r.before.rhr, ' bpm', false], ['Sleep', r.rec.sleep, r.before.sleep, ' h', true, 1], ['Energy', r.rec.energy, r.before.energy, '', true]].map(([l, a, b, u, hg, dec]) => (
