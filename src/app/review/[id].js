@@ -12,7 +12,8 @@ import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { SessionLink } from '../../components/PlanLink';
-import { RouteMap } from '../../components/RouteMap';
+import { SessionMap } from '../../components/Conditions';
+import { conditionsSummary, conditionsText } from '../../lib/conditions';
 import { LapsCard } from '../../components/Laps';
 import { techParts } from '../../lib/laps';
 import { SessionCharts } from '../../components/SessionCharts';
@@ -59,7 +60,7 @@ const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately h
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession } = useData();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -71,6 +72,8 @@ export default function Review() {
   useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadLaps(id, false, w.sport); }, [id, w?.source, w?.type, w?.sport, loadLaps]);
   const streams = data.streams?.[id];
   useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadStreams(id); }, [id, w?.source, w?.type, loadStreams]);
+  const route = streams?.st?.route;
+  useEffect(() => { if (w && route?.length) loadConditions(w, route); }, [w, route, loadConditions]);
   if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
 
   const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
@@ -83,7 +86,7 @@ export default function Review() {
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
-    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list, reps, drift, brick, openWater: isOpenWater(w), niggles: data.niggles });
+    const t = sessionText(w, { plan: data.coachPlan, metrics, workouts, feel, pd, cmp, laps: laps?.list, reps, drift, brick, openWater: isOpenWater(w), niggles: data.niggles, conditions: data.conditions?.[id] && !data.conditions[id].err ? conditionsText(conditionsSummary(data.conditions[id], route)) : null });
     try { await copy(t); setShown(null); setMsg({ ok: true, text: 'Copied. Opening Pulse Coach: go to Session review, tap Paste session, then Review this session.' }); setTimeout(() => Linking.openURL(COACH_URL), 900); }
     catch { setShown(t); setMsg({ ok: false, text: 'Copying isn’t allowed here. Select the text below, copy it, and paste it into Pulse Coach.' }); }
   };
@@ -117,8 +120,8 @@ export default function Review() {
 
 
       {streams?.st?.route?.length > 1 && (<>
-        <H2>Route</H2>
-        <Card><RouteMap route={streams.st.route} /></Card>
+        <H2>Route and conditions</H2>
+        <Card><SessionMap route={streams.st.route} cond={data.conditions?.[id]} busy={!data.conditions?.[id]} onRefresh={() => loadConditions(w, streams.st.route, true)} /></Card>
       </>)}
 
       {w.source === 'intervals' && w.type !== 'strength' && (streams?.st || !streams) && (<>

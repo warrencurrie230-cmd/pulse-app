@@ -172,7 +172,7 @@ export function mapActivity(a) {
     name: a.name || a.type || 'Activity',
     type: TYPES[a.type] || 'cardio',
     sport: a.type || null, // e.g. Run, Ride, VirtualRide, Swim, WeightTraining
-    min: secs ? Math.round(secs / 60) : null,
+    min: secs ? Math.round(secs / 60) : null, elapsedMin: n(a.elapsed_time) ? Math.round(a.elapsed_time / 60) : null,
     km: a.distance ? r1(a.distance / 1000) : null,
     hr: n(a.average_heartrate) && Math.round(a.average_heartrate),
     rpe: n(a.icu_rpe) ?? n(a.perceived_exertion),

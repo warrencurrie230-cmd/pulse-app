@@ -17,6 +17,7 @@ import { garminEvents, readPlan } from './coachplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
+import { fetchConditions } from './conditions';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -29,7 +30,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -148,6 +149,17 @@ export function DataProvider({ children }) {
           update(d => { const all = { ...(d.streams || {}), [id]: { st, t: Date.now() } }; const keep = Object.entries(all).sort((a, b) => b[1].t - a[1].t).slice(0, 30); return { streams: Object.fromEntries(keep) }; });
         } catch (e) { update(d => ({ streams: { ...(d.streams || {}), [id]: { st: null, t: Date.now(), err: e.message } } })); }
         finally { lapsBusy.delete('s' + id); }
+      },
+      // Weather, wind, swell and tide during a session (needs its GPS route).
+      loadConditions: async (w, route, force) => {
+        const id = w.id;
+        if (!route?.length || lapsBusy.has('c' + id) || (!force && data.conditions?.[id])) return;
+        lapsBusy.add('c' + id);
+        try {
+          const cond = await fetchConditions(route, w);
+          update(d => { const all = { ...(d.conditions || {}), [id]: cond || { err: 'none', at: Date.now() } }; return { conditions: Object.fromEntries(Object.entries(all).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 30)) }; });
+        } catch (e) { update(d => ({ conditions: { ...(d.conditions || {}), [id]: { err: e.message, at: Date.now() } } })); }
+        finally { lapsBusy.delete('c' + id); }
       },
       // A session review written by Pulse Coach, kept with the session it's about.
       saveCoachReview: (id, r) => update(d => ({ coachReviews: { ...(d.coachReviews || {}), [id]: r } })),
