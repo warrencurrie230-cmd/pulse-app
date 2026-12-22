@@ -5,7 +5,7 @@
 import { addDays, key, parse } from './dates';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
-import { RACES, bestOf, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals, cadText } from './performance';
+import { RACES, bestOf, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals, resultLines } from './performance';
 import { compareSession, matchFor, plannedFor } from './compliance';
 import { repNotes, techParts } from './laps';
 import { brickRide, isOpenWater } from './bricks';
@@ -178,9 +178,10 @@ function performanceLines(metrics, workouts, plan, race, today) {
   const pr = predictions(metrics, workouts);
   const runs = pr.run.filter(r => r.vo2 || r.recent).map(r => `${r.label} ${[r.vo2 && fmtTime(r.vo2) + ' (VO2 max ' + pr.vo2 + ')', r.recent && fmtTime(r.recent) + ' (recent runs)'].filter(Boolean).join(' / ')}`);
   if (runs.length) out.push('Predicted run times: ' + runs.join('; '));
-  for (const [sp, name] of [['bike', 'ride'], ['swim', 'swim']]) { const rows = pr[sp].filter(r => r.recent || r.result); if (rows.length) out.push(`Predicted ${name} times: ` + rows.map(r => `${r.label} ${fmtTime(bestOf(r))}${r.res ? ` (from their ${r.res.r.name}: ${fmtTime(r.res.r.min)} for ${r.res.r.km} km${r.res.r.elev ? `, ${r.res.r.elev} m climbing` : ''}${r.res.r.watts ? `, ${r.res.r.watts} W avg` : ''}${r.res.r.hr ? `, HR ${r.res.r.hr} avg${r.res.r.maxHr ? ` / ${r.res.r.maxHr} max` : ''}` : ''}${r.res.r.cad ? `, ${cadText(r.res.r)}` : ''})` : ''}`).join('; ')); }
+  for (const [sp, name] of [['bike', 'ride'], ['swim', 'swim']]) { const rows = pr[sp].filter(r => r.recent || r.result); if (rows.length) out.push(`Predicted ${name} times: ` + rows.map(r => `${r.label} ${fmtTime(bestOf(r))}${r.res ? ` (from their ${r.res.r.name})` : ''}`).join('; ')); }
   const res = pr.run.filter(r => r.res);
-  if (res.length) out.push('Run predictions from their own race results: ' + res.map(r => `${r.label} ${fmtTime(r.result)} (from ${r.res.r.name}: ${fmtTime(r.res.r.min)} for ${r.res.r.km} km${r.res.r.hr ? `, HR ${r.res.r.hr} avg${r.res.r.maxHr ? ` / ${r.res.r.maxHr} max` : ''}` : ''}${r.res.r.cad ? `, ${cadText(r.res.r)}` : ''})`).join('; '));
+  if (res.length) out.push('Run predictions from their own race results: ' + res.map(r => `${r.label} ${fmtTime(r.result)} (from their ${r.res.r.name})`).join('; '));
+  out.push(...resultLines());
   const from = key(addDays(parse(today), -27));
   for (const [sp, f, name] of [['bike', 'hrZ', 'Bike HR'], ['bike', 'pwrZ', 'Bike power'], ['run', 'hrZ', 'Run HR'], ['run', 'paceZ', 'Run pace'], ['swim', 'paceZ', 'Swim pace'], ['swim', 'hrZ', 'Swim HR']]) {
     const z = zoneTotals(workouts, from, today, f, sp);

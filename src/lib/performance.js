@@ -259,4 +259,36 @@ export function raceReadiness(race, metrics, workouts, plan) {
 
 // Cadence for each sport: what it's called, its unit and believable limits.
 export const CAD = { Bike: ['Cadence', 'rpm', 40, 140, '88'], Run: ['Cadence', 'steps/min', 120, 230, '172'], Swim: ['Stroke rate', 'strokes/min', 15, 80, '32'] };
-export const cadText = r => (r.cad ? `${CAD[r.sport]?.[0].toLowerCase() || 'cadence'} ${r.cad} ${CAD[r.sport]?.[1] || ''}`.trim() : '');
+export const cadText = r => (r.cad && CAD[r.sport] ? `${CAD[r.sport][0].toLowerCase()} ${r.cad} ${CAD[r.sport][1]}` : '');
+
+// Triathlon distances for race results (km of each leg).
+export const TRI = { Sprint: [0.75, 20, 5], 5150: [1.5, 40, 10], '70.3': [1.9, 90, 21.1], '140.6': [3.8, 180, 42.2] };
+export const TRI_LEGS = [['swim', 'Swim'], ['t1', 'T1'], ['bike', 'Bike'], ['t2', 'T2'], ['run', 'Run']];
+
+// Average speed or pace of a result: "27.2 km/h", "5:12 /km", "1:58 /100 m".
+export function resultPace(sport, km, min) {
+  if (!km || !min) return '';
+  if (sport === 'Bike') return `${(km / (min / 60)).toFixed(1)} km/h`;
+  if (sport === 'Run') return `${paceTxt((km * 1000) / (min * 60), 'run')} /km`;
+  if (sport === 'Swim') return `${paceTxt((km * 1000) / (min * 60), 'swim')} /100 m`;
+  return '';
+}
+
+// Everything about one race result in a line, for the coach and the weekly report.
+export function resultText(r) {
+  const p = [`${r.name} (${r.date}): ${r.sport === 'Tri' ? `${r.triType || ''} triathlon` : { Bike: 'ride', Run: 'run', Swim: 'swim' }[r.sport]} ${r.km} km in ${fmtTime(r.min)}`];
+  if (r.sport === 'Tri' && r.splits) p.push('splits ' + TRI_LEGS.filter(([k]) => r.splits[k]).map(([k, l]) => `${l.toLowerCase()} ${fmtTime(r.splits[k])}`).join(', '));
+  const pace = resultPace(r.sport, r.km, r.min); if (pace) p.push(pace);
+  if (r.elev) p.push(`${r.elev} m climbing`);
+  if (r.watts) p.push(`${r.watts} W avg${r.np ? `, ${r.np} W normalised` : ''}`);
+  if (r.hr) p.push(`HR ${r.hr} avg${r.maxHr ? ` / ${r.maxHr} max` : ''}`);
+  if (r.cad) p.push(cadText(r));
+  if (r.place) p.push(`placed ${r.place}${r.of ? ` of ${r.of}` : ''}${r.agPlace ? `, ${r.agPlace} in age group` : ''}`);
+  if (r.effort) p.push(`effort ${r.effort}/10`);
+  const cond = [r.temp != null && `${r.temp}°C`, r.wind && r.wind.toLowerCase(), r.course && `${r.course.toLowerCase()} course`, r.water && `${r.water.toLowerCase()}${r.wetsuit ? ', wetsuit' : ''}`].filter(Boolean);
+  if (cond.length) p.push('conditions ' + cond.join(', '));
+  if (r.carbs || r.fluid) p.push('fuelling ' + [r.carbs && `${r.carbs} g carbs/h`, r.fluid && `${r.fluid} ml fluid/h`].filter(Boolean).join(', '));
+  if (r.notes) p.push(`notes: "${r.notes}"`);
+  return p.join('; ');
+}
+export const resultLines = () => ((CTX.results || []).length ? ['RACE RESULTS (entered by the athlete):', ...CTX.results.map(r => '- ' + resultText(r))] : []);

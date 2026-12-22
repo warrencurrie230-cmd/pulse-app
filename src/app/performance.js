@@ -227,7 +227,7 @@ export default function Performance() {
 
       <H2>Your race results</H2>
       <Card>
-        <RaceResults results={data.results || []} onSave={saveResult} onDelete={deleteResult} />
+        <RaceResults results={data.results || []} onSave={saveResult} onDelete={deleteResult} workouts={workouts} />
       </Card>
 
       <H2>Time in zones</H2>
