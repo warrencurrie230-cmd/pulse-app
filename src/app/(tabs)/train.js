@@ -60,6 +60,7 @@ export default function Train() {
               style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 14, backgroundColor: on ? C.plum : C.card, borderWidth: 2, borderColor: i === td ? C.ink : 'transparent' }}>
               <Text style={{ fontWeight: '800', color: on ? '#fff' : C.ink }}>{DAYS[i]}</Text>
               <Text numberOfLines={1} style={{ fontSize: 11, color: on ? '#fff' : C.mute }}>{w.t ? w.t.name.replace('Full body', 'FB').replace(' run', '') : 'Rest'}</Text>
+              {w.list.length > 1 && <Text style={{ fontSize: 10, fontWeight: '800', color: on ? '#fff' : C.coral }}>×{w.list.length}</Text>}
               {ws && MARK[ws.days[i].status]
                 ? <Text style={{ marginTop: 1, fontWeight: '800', fontSize: 13, color: on ? '#fff' : MARK[ws.days[i].status][1] }}>{MARK[ws.days[i].status][0]}</Text>
                 : <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: w.t ? DOT[w.t.type] : C.line }} />}
@@ -70,20 +71,27 @@ export default function Train() {
 
       <Row style={{ marginTop: 10 }}>
         <Button kind="ghost" title="Month view" onPress={() => router.push('/calendar')} />
-        {cp && data.settings.plan === 'coach' && day.k >= today() && day.day && day.day.type !== 'rest' && !st?.w && (
-          <Button kind="ghost" title="Move this session" onPress={() => router.push(`/calendar?move=${day.k}`)} />
-        )}
       </Row>
 
-      <H2>{DAYS[sel]}{sel === td ? ' · today' : ''}</H2>
-      {st?.w ? (<>
-        <PlanVsActual cmp={st.cmp} />
-        <Button kind="ghost" title={`Open review: ${st.w.name}`} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => router.push(`/review/${st.w.id}`)} />
-      </>) : (<>
-        {st?.status === 'missed' && <Text style={{ color: C.low, fontWeight: '700', marginBottom: 8 }}>✗ No {st.pd.type === 'sport' ? '' : st.pd.type + ' '}session found for this day. If you did it, sync in Log; it may be a different sport or date in intervals.icu.</Text>}
-        <WorkoutCard id={day.id} t={day.t} r={sel === td ? readiness(metrics, today()) : null} k={day.k} workouts={workouts} note={coachNote(day)} />
-      </>)}
-      {st?.pd && st.pd.type !== 'rest' && day.k <= today() && <DayLink pd={st.pd} match={st.w} workouts={workouts} onLink={linkSession} />}
+      <H2>{DAYS[sel]}{sel === td ? ' · today' : ''}{day.list.length > 1 ? ` · ${day.list.length} sessions` : ''}</H2>
+      {!day.list.length && <WorkoutCard id={null} t={null} k={day.k} workouts={workouts} note={coachNote(day)} />}
+      {day.list.map((s, i) => {
+        const it = st?.items?.find(x => x.pd.id === s.day?.id);
+        return (
+          <View key={s.id} style={{ marginTop: i ? 16 : 0 }}>
+            {day.list.length > 1 && <Text style={{ fontWeight: '800', color: C.mute, marginBottom: 6 }}>{s.day?.when || `Session ${i + 1}`}</Text>}
+            {it?.w ? (<>
+              <PlanVsActual cmp={it.cmp} />
+              <Button kind="ghost" title={`Open review: ${it.w.name}`} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => router.push(`/review/${it.w.id}`)} />
+            </>) : (<>
+              {it?.status === 'missed' && <Text style={{ color: C.low, fontWeight: '700', marginBottom: 8 }}>✗ No {it.pd.type === 'sport' ? '' : it.pd.type + ' '}session found for this. If you did it, sync in Log; it may be a different sport or date in intervals.icu.</Text>}
+              <WorkoutCard id={s.id} t={s.t} r={sel === td && i === 0 ? readiness(metrics, today()) : null} k={day.k} workouts={workouts} note={coachNote(s)} />
+            </>)}
+            {it && day.k <= today() && <DayLink pd={it.pd} match={it.w} workouts={workouts} onLink={linkSession} />}
+            {it && !it.w && day.k >= today() && <Button kind="ghost" title="Move this session" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => router.push(`/calendar?move=${encodeURIComponent(it.pd.id)}`)} />}
+          </View>
+        );
+      })}
       {ws && ws.extras.filter(x => x.date === day.k).map(x => (
         <Button key={x.id} kind="ghost" title={`Extra: ${x.name} · review`} style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => router.push(`/review/${x.id}`)} />
       ))}

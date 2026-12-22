@@ -156,11 +156,16 @@ export default function Today() {
         ) : null;
       })()}
 
-      <H2>Today’s session</H2>
-      <WorkoutCard id={sess.id} t={sess.t} r={r} k={k} workouts={workouts}
-        note={coachNote(sess)} />
-      {sessionFuel(sess.day) && <Small style={{ marginTop: 8 }}>{sessionFuel(sess.day)}</Small>}
-      <TodayWeather sess={sess} />
+      <H2>{sess.list.length > 1 ? `Today’s sessions (${sess.list.length})` : 'Today’s session'}</H2>
+      {!sess.list.length && <WorkoutCard id={null} t={null} r={r} k={k} workouts={workouts} note={coachNote(sess)} />}
+      {sess.list.map((s, i) => (
+        <View key={s.id} style={{ marginTop: i ? 12 : 0 }}>
+          {sess.list.length > 1 && <Text style={{ fontWeight: '800', color: C.mute, marginBottom: 6 }}>{s.day?.when || `Session ${i + 1}`}</Text>}
+          <WorkoutCard id={s.id} t={s.t} r={r} k={k} workouts={workouts} note={coachNote(s)} />
+          {sessionFuel(s.day) && <Small style={{ marginTop: 8 }}>{sessionFuel(s.day)}</Small>}
+        </View>
+      ))}
+      <TodayWeather sess={sess.list.find(s => ['run', 'bike', 'swim'].includes(s.day?.type)) || sess} />
       {rules.length > 0 && (
         <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 10 }}>
           <Text style={{ fontWeight: '700', color: C[r.lvl] }}>Your coach’s rules for a day like today</Text>

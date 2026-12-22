@@ -13,7 +13,7 @@ import { getLaps, getStreams, pull, sendWorkouts } from './intervals';
 import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
-import { garminEvents, readPlan, setRaceContext } from './coachplan';
+import { garminEvents, planWithIds, readPlan, setRaceContext } from './coachplan';
 import { predictedFinish } from './raceplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
@@ -96,7 +96,7 @@ export function DataProvider({ children }) {
       let saved = null, c = null;
       try {
         const raw = await AsyncStorage.getItem(DATA_KEY);
-        if (raw) { saved = { ...EMPTY, ...JSON.parse(raw) }; setData(saved); }
+        if (raw) { saved = { ...EMPTY, ...JSON.parse(raw) }; saved.coachPlan = planWithIds(saved.coachPlan); setData(saved); }
         const rawCreds = await secure.get(CREDS_KEY);
         if (rawCreds) { c = JSON.parse(rawCreds); setCreds(c); }
       } catch { /* start empty */ }
@@ -110,7 +110,7 @@ export function DataProvider({ children }) {
     // Race results and today's FTP feed every race-time prediction.
     const ftpNow = data.athlete?.bike?.ftp || [...data.activities].sort((a, b) => b.date.localeCompare(a.date)).find(a => a.ftp)?.ftp || null;
     setPerfContext({ results: data.results || [], ftp: ftpNow });
-    setLinks(data.links);
+    setLinks(data.links, data.coachPlan);
     // Every screen sees all your races, and race = the main one (next A race, else the next race).
     const races = allRaces(data), view = { ...data, races, race: mainRace(races, key(new Date())) };
 
@@ -192,7 +192,7 @@ export function DataProvider({ children }) {
       // Backups: note when one was made, and put a backup's data back (the API key is not in it).
       storage,
       markBackup: () => update(() => ({ lastBackup: Date.now() })),
-      restoreBackup: saved => setData({ ...EMPTY, ...saved, lastBackup: Date.now() }),
+      restoreBackup: saved => setData({ ...EMPTY, ...saved, coachPlan: planWithIds(saved.coachPlan || null), lastBackup: Date.now() }),
       // Heart rate, pace and power through one session, fetched once. Only the 40 most recent sessions are kept.
       loadStreams: async (id, force) => {
         const have = data.streams?.[id];
@@ -228,10 +228,10 @@ export function DataProvider({ children }) {
       saveWorkout: w => update(d => ({ workouts: [...d.workouts.filter(x => x.id !== w.id), w] })),
       deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),
       setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
-      // Link a finished session to a planned day by hand: date, 'none' (extra), or null (let Pulse decide).
+      // Link a finished session to a planned session by hand: its id, 'none' (extra), or null (let Pulse decide).
       linkSession: (id, to) => update(d => {
         const l = { ...(d.links || {}) };
-        if (to && to !== 'none') for (const k of Object.keys(l)) if (l[k] === to) delete l[k]; // one session per planned day
+        if (to && to !== 'none') for (const k of Object.keys(l)) if (l[k] === to) delete l[k]; // one activity per planned session
         if (to) l[id] = to; else delete l[id];
         return { links: l };
       }),
@@ -240,10 +240,11 @@ export function DataProvider({ children }) {
       deleteResult: id => update(d => ({ results: (d.results || []).filter(x => x.id !== id) })),
       // Aches and niggles for one day: { part: { pain, note } }. An empty object clears the day.
       saveNiggles: (dt, day) => update(d => { const n = { ...(d.niggles || {}) }; if (Object.keys(day).length) n[dt] = day; else delete n[dt]; return { niggles: n }; }),
-      // Move a planned session to another day (swaps with what's there). Remembered so the coach is told.
-      moveSession: (from, to) => {
-        const r = moveSession(data.coachPlan, from, to);
-        update(d => ({ coachPlan: r.plan, moves: [...(d.moves || []), r.move].slice(-40), links: Object.fromEntries(Object.entries(d.links || {}).map(([k, v]) => [k, v === from ? to : v === to ? from : v])) }));
+      // Move one planned session (by id) to another day: alongside what's there, or swapped with it.
+      // Remembered so the coach is told. Links follow the session, because they use its id.
+      moveSession: (id, to, swap) => {
+        const r = moveSession(data.coachPlan, id, to, swap);
+        update(d => ({ coachPlan: r.plan, moves: [...(d.moves || []), r.move].slice(-40) }));
         return r.move;
       },
       // Reads the pasted plan; throws an Error with a readable message if it isn't one.
@@ -271,14 +272,16 @@ export function DataProvider({ children }) {
         if (!data.coachPlan) return { ok: false, error: 'Import a plan from Pulse Coach first.' };
         const from = key(new Date()), dates = Array.from({ length: 7 }, (_, i) => key(addDays(new Date(), i)));
         const items = garminEvents(data.coachPlan, from, 7);
-        const old = dates.map(dt => data.garmin?.[dt]).filter(Boolean);
+        // Workouts sent before for these 7 days (saved as { ev, date } per session, or just an id per date before double days).
+        const sentFor = ([k, v]) => dates.includes(v?.date || k.slice(0, 10));
+        const old = Object.entries(data.garmin || {}).filter(sentFor).map(([, v]) => v?.ev ?? v).filter(Boolean);
         try {
           const ids = await sendWorkouts(creds, items, old);
           update(d => {
             const g = { ...(d.garmin || {}) };
-            for (const dt of dates) delete g[dt];
+            for (const e of Object.entries(g)) if (sentFor(e)) delete g[e[0]];
             for (const [k, v] of Object.entries(ids)) if (v != null) g[k] = v;
-            for (const k of Object.keys(g)) if (k < key(addDays(new Date(), -30))) delete g[k]; // forget old ones
+            for (const [k, v] of Object.entries(g)) if ((v?.date || k.slice(0, 10)) < key(addDays(new Date(), -30))) delete g[k]; // forget old ones
             return { garmin: g, garminSent: Date.now() };
           });
           return { ok: true, sent: items.length, structured: items.filter(x => x.structured).length, auto: items.filter(x => x.auto).length, cardio: items.filter(x => ['Run', 'Ride', 'Swim'].includes(x.event.type)).length };

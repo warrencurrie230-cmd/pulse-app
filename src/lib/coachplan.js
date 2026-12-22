@@ -33,17 +33,17 @@ export function readPlan(text) {
     throw new Error('That doesn’t look like a plan. In Pulse Coach, open Plan, tap “Copy plan for Pulse”, then paste here.');
   }
   if (!p || p.pulsePlan !== 1 || !Array.isArray(p.days) || !p.days.length) throw new Error('That text isn’t a Pulse Coach plan. Copy it again from the Plan tab in Pulse Coach.');
-  const days = p.days.filter(d => d && DATE.test(d.date)).map(d => {
+  const days = withIds(p.days.filter(d => d && DATE.test(d.date)).map(d => {
     const type = TYPES.includes(d.type) ? d.type : 'sport';
     return {
-      date: d.date, type, title: String(d.title || (type === 'rest' ? 'Rest' : 'Session')),
+      date: d.date, when: ['AM', 'PM'].includes(d.when) ? d.when : '', type, title: String(d.title || (type === 'rest' ? 'Rest' : 'Session')),
       min: num(d.min) ?? 0, intensity: String(d.intensity || ''), target: String(d.target || ''),
       steps: ['run', 'bike', 'swim'].includes(type) ? String(d.steps || '').slice(0, 2000) : '',
       items: type === 'rest' ? [] : (Array.isArray(d.items) ? d.items : []).filter(i => i && i.name).map(i => ({
         name: String(i.name), sets: Math.max(1, Math.round(num(i.sets) ?? 3)), reps: i.reps ?? '', weight: num(i.weight), rest: String(i.rest || ''), notes: String(i.notes || ''),
       })),
     };
-  }).sort((a, b) => a.date.localeCompare(b.date));
+  }));
   if (!days.length) throw new Error('The plan has no dated days in it. Build it again in Pulse Coach.');
   const n = p.nutrition && typeof p.nutrition === 'object' ? p.nutrition : {};
   const macro = m => ({ kcal: num(m?.kcal), protein: num(m?.protein), carbs: num(m?.carbs), fat: num(m?.fat) });
@@ -86,12 +86,39 @@ function readMeals(m) {
   };
 }
 
+// A plan holds one entry per SESSION: a day with two sessions (e.g. AM swim, PM run) has two entries
+// with the same date, and a rest day has one "rest" entry. Each entry has an id: the date for the
+// first session of a day ("2026-12-21"), then "2026-12-21_2" and so on. Ids stay the same when a
+// session is moved to another day, so links and Garmin workouts follow it.
+const WHEN_RANK = { AM: 0, '': 1, PM: 2 };
+export const sortSessions = list => list.slice().sort((a, b) => a.date.localeCompare(b.date) || (WHEN_RANK[a.when || ''] - WHEN_RANK[b.when || '']));
+export function withIds(days) {
+  if (days.every(d => d.id)) return days;
+  const by = {};
+  for (const d of days) (by[d.date] = by[d.date] || []).push(d);
+  const out = [];
+  for (const date of Object.keys(by).sort()) {
+    const work = sortSessions(by[date].filter(d => d.type !== 'rest')).slice(0, 3);
+    if (!work.length) { out.push({ ...by[date][0], id: by[date][0].id || date }); continue; }
+    work.forEach((d, i) => out.push({ ...d, id: d.id || (i ? `${date}_${i + 1}` : date), when: work.length > 1 ? d.when || '' : '' }));
+  }
+  return out;
+}
+// The plan with ids on every entry (plans imported before double days had none).
+export const planWithIds = plan => (!plan || plan.days.every(d => d.id) ? plan : { ...plan, days: withIds(plan.days) });
+// The first entry on a date (a session, or the rest day).
 export const planDay = (plan, date) => plan?.days.find(d => d.date === date) || null;
+// Every session planned on a date (none on a rest day).
+export const planDays = (plan, date) => (plan ? sortSessions(plan.days.filter(d => d.date === date && d.type !== 'rest')) : []);
+// One session by its id. An old-style id (just a date) finds the first session that day.
+export const planSession = (plan, id) => plan?.days.find(d => d.id === id) || (DATE.test(String(id)) ? planDays(plan, id)[0] || null : null);
+// A session's name with AM/PM on double days.
+export const sessionLabel = d => (d.when ? `${d.when} · ${d.title}` : d.title);
 
-// The plan's day as a workout, in the same shape as the built-in ones in library.js.
-// Returns null for rest days and dates outside the plan.
-export function planWorkout(plan, date) {
-  const d = planDay(plan, date);
+// A planned session as a workout, in the same shape as the built-in ones in library.js.
+// Returns null for rest days and ids not in the plan.
+export function planWorkout(plan, id) {
+  const d = planSession(plan, id);
   if (!d || d.type === 'rest') return null;
   const lifting = d.items.length > 0;
   return {
@@ -135,17 +162,18 @@ export function autoSteps(d) {
 export function garminEvents(plan, from, days = 7) {
   const out = [];
   for (let i = 0; i < days; i++) {
-    const date = key(addDays(parse(from), i)), d = planDay(plan, date);
-    if (!d || d.type === 'rest') continue;
+    const date = key(addDays(parse(from), i));
+    for (const d of planDays(plan, date)) {
     const notes = noteLines([d.intensity, d.target].filter(Boolean).join('\n'));
     const lifts = d.items.map(x => `${x.name}: ${x.sets} × ${x.reps || '?'}${x.weight ? ` @ ${x.weight} kg` : ''}${x.rest ? `, rest ${x.rest}` : ''}${x.notes ? ` (${x.notes})` : ''}`).join('\n');
     const cardio = ['run', 'bike', 'swim'].includes(d.type), auto = cardio && !d.steps.trim();
     const steps = cardio ? (d.steps.trim() || autoSteps(d)) : '';
     const description = [notes, noteLines(lifts), steps].filter(Boolean).join('\n\n');
     out.push({
-      date, structured: cardio, auto,
-      event: { category: 'WORKOUT', start_date_local: `${date}T00:00:00`, type: ICU_TYPE[d.type] || 'Workout', name: d.title, description, moving_time: (d.min || 0) * 60, external_id: `pulse-${date}` },
+      date, sid: d.id, structured: cardio, auto,
+      event: { category: 'WORKOUT', start_date_local: `${date}T${d.when === 'PM' ? '17:00' : d.when === 'AM' ? '06:00' : '00:00'}:00`, type: ICU_TYPE[d.type] || 'Workout', name: d.title, description, moving_time: (d.min || 0) * 60, external_id: `pulse-${d.id}` },
     });
+    }
   }
   return out;
 }
@@ -328,27 +356,29 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
   if (!recent.length) lines.push('(none)');
   if (plan) {
     const past = plan.days.filter(d => d.date >= from && d.date < key(now) && d.type !== 'rest');
-    const hit = past.filter(d => matchFor(d, recent)).length;
+    const hit = past.filter(d => matchFor(d, workouts)).length;
     lines.push('', `Plan "${plan.name}" (${plan.start} to ${plan.end}): ` + (past.length ? `${hit} of ${past.length} planned sessions so far had a session logged that day.` : 'no planned sessions have passed yet.'));
-    const missed = past.filter(d => !matchFor(d, recent)).map(d => `${d.date} ${d.title}`);
+    const missed = past.filter(d => !matchFor(d, workouts)).map(d => `${d.date}${d.when ? ' ' + d.when : ''} ${d.title}`);
     if (missed.length) lines.push('Missed: ' + missed.join('; '));
   }
   return lines.join('\n');
 }
 
-// Which session is on a given date: the coach's plan when it's chosen and covers that date,
-// otherwise the built-in weekly plan. Returns { id, t } (both null on a rest day), plus `day` for coach plans.
+// What's on a given date: the coach's plan when it's chosen and covers that date, otherwise the
+// built-in weekly plan. Returns the first session as { id, t } (both null on a rest day), plus `day`
+// for coach plans, and `list`: every session that day (two on a double day).
 export function sessionFor(data, date) {
   const plan = data.coachPlan;
   if (data.settings.plan === 'coach' && plan && date >= plan.start && date <= plan.end) {
-    const t = planWorkout(plan, date);
-    return { id: t ? 'plan-' + date : null, t, day: planDay(plan, date), coach: true };
+    const list = planDays(plan, date).map(d => ({ id: 'plan-' + d.id, t: planWorkout(plan, d.id), day: d, coach: true }));
+    return { ...(list[0] || { id: null, t: null, day: planDay(plan, date), coach: true }), list };
   }
   const week = (PLANS[data.settings.plan] || PLANS.hybrid).week, id = week[(parse(date).getDay() + 6) % 7];
-  return { id, t: id ? LIB[id] : null, coach: false };
+  const one = { id, t: id ? LIB[id] : null, coach: false };
+  return { ...one, list: id ? [one] : [] };
 }
 
-// A workout by its id: a built-in one (e.g. "fbA") or a coach plan day ("plan-2026-12-21").
+// A workout by its id: a built-in one (e.g. "fbA") or a coach plan session ("plan-2026-12-21", "plan-2026-12-21_2").
 export const workoutById = (id, plan) => (String(id).startsWith('plan-') ? planWorkout(plan, String(id).slice(5)) : LIB[id] || null);
 
 // Whether it's time to check in with the coach, and why. Null when not due.

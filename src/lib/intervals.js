@@ -43,7 +43,7 @@ export const getPath = get;
 export async function sendWorkouts(creds, items, oldIds = []) {
   for (const id of oldIds) await call('DELETE', `/events/${encodeURIComponent(id)}`, creds);
   const ids = {};
-  for (const { date, event } of items) { const r = await call('POST', '/events', creds, event); ids[date] = r?.id ?? null; }
+  for (const { date, sid, event } of items) { const r = await call('POST', '/events', creds, event); ids[sid || date] = r?.id != null ? { ev: r.id, date } : null; }
   return ids;
 }
 

@@ -2,7 +2,7 @@
 // Fitness (CTL), fatigue (ATL) and form (CTL − ATL) come from intervals.icu; the forecast and
 // predictions are Pulse's own estimates and are labelled that way on screen.
 import { addDays, key, parse } from './dates';
-import { planDay, sportOf } from './coachplan';
+import { planDays, sportOf } from './coachplan';
 
 export const ZONE_NAMES = ['Recovery', 'Endurance', 'Tempo', 'Threshold', 'VO2 max', 'Anaerobic', 'Sprint'];
 // One blue, light → dark (validated as an ordinal ramp). Zones above 5 share the darkest.
@@ -96,7 +96,7 @@ export function fitnessForecast(metrics, workouts, plan, until, back = 42) {
   for (let d = addDays(parse(last), 1); key(d) <= end; d = addDays(d, 1)) {
     const k = key(d);
     const inPlan = plan && k >= plan.start && k <= plan.end;
-    const load = inPlan ? plannedLoad(planDay(plan, k)) : recent;
+    const load = inPlan ? planDays(plan, k).reduce((s, d) => s + plannedLoad(d), 0) : recent;
     ctl += (load - ctl) / 42; atl += (load - atl) / 7;
     proj.push({ k, ctl: Math.round(ctl * 10) / 10, atl: Math.round(atl * 10) / 10, tsb: Math.round((ctl - atl) * 10) / 10, planned: inPlan });
   }

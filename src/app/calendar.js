@@ -4,8 +4,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useData } from '../lib/store';
 import { monthGrid, moveText } from '../lib/calendar';
-import { planDay, sportOf } from '../lib/coachplan';
-import { matchFor, weekStatus } from '../lib/compliance';
+import { planDays, planSession, sessionLabel, sportOf } from '../lib/coachplan';
+import { weekStatus } from '../lib/compliance';
 import { DayLink } from '../components/PlanLink';
 import { addDays, fmtDay, key, today } from '../lib/dates';
 import { Button, C, Card, H2, Row, Small } from '../components/ui';
@@ -17,23 +17,23 @@ const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const shortTitle = pd => `${pd.type === 'sport' ? pd.title.split(' ')[0] : pd.type[0].toUpperCase() + pd.type.slice(1)}${pd.min ? ` ${pd.min}` : ''}`;
 
 function Cell({ c, info, sel, target, onPress, race }) {
-  const { pd, done, status } = info;
+  const { items, done, status } = info;
   const t = today();
   const mk = MARK[status];
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={`${fmtDay(c.k)}: ${race ? `${race.priority || 'A'} race ${race.name || ''}, ` : ''}${pd && pd.type !== 'rest' ? pd.title : 'rest'}${done.length ? `, done ${done.map(w => w.name).join(', ')}` : ''}`}
+      accessibilityLabel={`${fmtDay(c.k)}: ${race ? `${race.priority || 'A'} race ${race.name || ''}, ` : ''}${items.length ? items.map(x => sessionLabel(x.pd)).join(' and ') : 'rest'}${done.length ? `, done ${done.map(w => w.name).join(', ')}` : ''}`}
       style={{ flex: 1, minHeight: 64, borderRadius: 10, padding: 3, backgroundColor: sel ? C.plum : target ? '#fff4ef' : c.inMonth ? C.card : C.bg, borderWidth: c.k === t ? 2 : target ? 1.5 : 0, borderColor: c.k === t ? C.ink : C.coral, opacity: c.inMonth ? 1 : 0.55 }}>
       <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
         <Text style={{ fontSize: 12, fontWeight: '700', color: sel ? '#fff' : C.ink }}>{c.n}</Text>
         {mk && <Text style={{ fontSize: 12, fontWeight: '800', color: sel ? '#fff' : mk[1] }}>{mk[0]}</Text>}
         {race && <Text style={{ fontSize: 12 }}>🏁</Text>}
       </Row>
-      {pd && pd.type !== 'rest' && (
-        <View style={{ marginTop: 3, borderRadius: 4, paddingHorizontal: 2, backgroundColor: TYPE_COL[pd.type] || '#a59ca8' }}>
+      {items.map(({ pd }) => (
+        <View key={pd.id} style={{ marginTop: 2, borderRadius: 4, paddingHorizontal: 2, backgroundColor: TYPE_COL[pd.type] || '#a59ca8' }}>
           <Text numberOfLines={1} style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>{shortTitle(pd)}</Text>
         </View>
-      )}
+      ))}
       <View style={{ flexDirection: 'row', gap: 2, marginTop: 3, flexWrap: 'wrap' }}>
         {done.slice(0, 3).map(w => <View key={w.id} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: SPORT_COL[sportOf(w)] || '#a59ca8' }} />)}
       </View>
@@ -47,7 +47,8 @@ export default function Calendar() {
   const cp = data.settings.plan === 'coach' ? data.coachPlan : null;
   const [month, setMonth] = useState(0);
   const [sel, setSel] = useState(typeof params.move === 'string' ? params.move : today());
-  const [moving, setMoving] = useState(typeof params.move === 'string' && cp ? params.move : null);
+  // The session being moved (its id), and the day you picked for it.
+  const [moving, setMoving] = useState(typeof params.move === 'string' && cp && planSession(cp, params.move) ? planSession(cp, params.move).id : null);
   const [ask, setAsk] = useState(null); // target day waiting for confirmation
   const [msg, setMsg] = useState(null);
   const [gm, setGm] = useState(null);
@@ -61,20 +62,22 @@ export default function Calendar() {
     const ws = cp ? weekStatus(cp, workouts, row[0].k) : null;
     row.forEach((c, i) => {
       const d = ws?.days[i];
-      info[c.k] = { pd: d?.pd || null, status: d?.status, done: workouts.filter(w => w.date === c.k) };
+      info[c.k] = { items: d?.items || [], status: d?.status, done: workouts.filter(w => w.date === c.k) };
     });
   }
-  const canMoveFrom = k => cp && k >= t && planDay(cp, k)?.type && planDay(cp, k).type !== 'rest' && !workouts.some(w => w.date === k);
-  const canMoveTo = k => cp && moving && k >= t && k >= cp.start && k <= cp.end && k !== moving;
+  const from = moving && cp ? planSession(cp, moving) : null;
+  // A session can move if it's today or later and nothing has been done for it yet.
+  const canMove = x => cp && x.pd.date >= t && !x.w;
+  const canMoveTo = k => cp && from && k >= t && k >= cp.start && k <= cp.end && k !== from.date;
 
   const tap = k => {
     setMsg(null);
-    if (moving) { if (canMoveTo(k)) setAsk(k); else setMsg(k === moving ? 'Pick a different day.' : 'Pick a day from today to the end of your plan.'); return; }
+    if (moving) { if (canMoveTo(k)) setAsk(k); else setMsg(k === from?.date ? 'Pick a different day.' : 'Pick a day from today to the end of your plan.'); return; }
     setSel(k);
   };
-  const doMove = () => {
+  const doMove = swap => {
     try {
-      const m = moveSession(moving, ask);
+      const m = moveSession(moving, ask, swap);
       const soon = key(addDays(new Date(), 6));
       setMsg(`Moved. ${moveText(m)}. Your coach will see this in your next check-in.`);
       setGm(creds && data.garminSent && (m.from <= soon || m.to <= soon) ? 'ask' : null);
@@ -84,9 +87,9 @@ export default function Calendar() {
   };
   const resend = async () => { setGm('busy'); const r = await sendToGarmin(); setGm(r.ok ? 'done' : `error:${r.error}`); };
 
-  const day = info[sel] || { pd: cp ? planDay(cp, sel) : null, done: workouts.filter(w => w.date === sel) };
-  const from = moving && cp ? planDay(cp, moving) : null;
-  const to = ask && cp ? planDay(cp, ask) : null;
+  const day = info[sel] || { items: [], done: workouts.filter(w => w.date === sel) };
+  const there = ask && cp ? planDays(cp, ask) : [];
+  const names = l => l.map(x => x.title).join(' and ');
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
@@ -100,7 +103,7 @@ export default function Calendar() {
       {moving && from && (
         <View style={{ backgroundColor: C.coral, borderRadius: 14, padding: 12, marginTop: 10 }}>
           <Text style={{ color: '#fff', fontWeight: '800' }}>Moving {from.title}</Text>
-          <Text style={{ color: '#fff', marginTop: 2 }}>Tap the day you want it on. Whatever is there swaps to {fmtDay(moving)}.</Text>
+          <Text style={{ color: '#fff', marginTop: 2 }}>Tap the day you want it on. If that day has a session, you can do both that day or swap them.</Text>
           <Pressable onPress={() => { setMoving(null); setAsk(null); }} style={{ marginTop: 6 }}><Text style={{ color: '#fff', textDecorationLine: 'underline' }}>Cancel</Text></Pressable>
         </View>
       )}
@@ -117,9 +120,18 @@ export default function Calendar() {
 
       {ask && from && (
         <Card style={{ marginTop: 12, borderWidth: 1.5, borderColor: C.coral }}>
-          <Text style={{ color: C.ink, fontWeight: '700' }}>Move {from.title} from {fmtDay(moving)} to {fmtDay(ask)}?</Text>
-          <Small style={{ marginTop: 4 }}>{to && to.type !== 'rest' ? `${to.title} moves to ${fmtDay(moving)} in its place.` : `${fmtDay(moving)} becomes a rest day.`} Meals stay on their own days.</Small>
-          <Row style={{ marginTop: 10 }}><Button title="Move it" onPress={doMove} /><Button kind="ghost" title="Cancel" onPress={() => setAsk(null)} /></Row>
+          <Text style={{ color: C.ink, fontWeight: '700' }}>Move {from.title} from {fmtDay(from.date)} to {fmtDay(ask)}?</Text>
+          {there.length ? (<>
+            <Small style={{ marginTop: 4 }}>{fmtDay(ask)} already has {names(there)}. Do both that day (a double day), or swap so {names(there)} moves to {fmtDay(from.date)}.</Small>
+            <Row style={{ marginTop: 10 }}>
+              {there.length < 3 && <Button title="Do both that day" onPress={() => doMove(false)} />}
+              <Button kind={there.length < 3 ? 'ghost' : undefined} title="Swap days" onPress={() => doMove(true)} />
+              <Button kind="ghost" title="Cancel" onPress={() => setAsk(null)} />
+            </Row>
+          </>) : (<>
+            <Small style={{ marginTop: 4 }}>{planDays(cp, from.date).length > 1 ? `Your other session on ${fmtDay(from.date)} stays there.` : `${fmtDay(from.date)} becomes a rest day.`} Meals stay on their own days.</Small>
+            <Row style={{ marginTop: 10 }}><Button title="Move it" onPress={() => doMove(false)} /><Button kind="ghost" title="Cancel" onPress={() => setAsk(null)} /></Row>
+          </>)}
         </Card>
       )}
       {msg && <Text style={{ color: msg.startsWith('Moved') ? C.go : C.mid, marginTop: 10, fontWeight: '600' }}>{msg}</Text>}
@@ -138,16 +150,21 @@ export default function Calendar() {
       {!moving && (<>
         <H2>{fmtDay(sel)}{sel === t ? ' · today' : ''}</H2>
         <Card>
-          {day.pd && day.pd.type !== 'rest'
-            ? <><Text style={{ fontWeight: '700', color: C.ink }}>Planned: {day.pd.title}</Text><Small>{[day.pd.min ? `${day.pd.min} min` : '', day.pd.intensity].filter(Boolean).join(' · ')}</Small></>
-            : <Small>{cp && sel >= cp.start && sel <= cp.end ? 'Rest day in your plan.' : 'Nothing planned.'}</Small>}
+          {!day.items.length && <Small>{cp && sel >= cp.start && sel <= cp.end ? 'Rest day in your plan.' : 'Nothing planned.'}</Small>}
+          {day.items.map((x, i) => (
+            <View key={x.pd.id} style={{ marginTop: i ? 12 : 0, paddingTop: i ? 12 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+              <Text style={{ fontWeight: '700', color: C.ink }}>Planned: {sessionLabel(x.pd)}</Text>
+              <Small>{[x.pd.min ? `${x.pd.min} min` : '', x.pd.intensity].filter(Boolean).join(' · ')}</Small>
+              {sel <= t && <DayLink pd={x.pd} match={x.w} workouts={workouts} onLink={linkSession} />}
+              {canMove(x) && <Button kind="ghost" title="Move to another day" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => { setMsg(null); setGm(null); setMoving(x.pd.id); }} />}
+            </View>
+          ))}
+          {day.done.length > 0 && <Text style={{ fontWeight: '700', color: C.ink, marginTop: day.items.length ? 12 : 8 }}>Done</Text>}
           {day.done.map(w => (
-            <Pressable key={w.id} onPress={() => router.push(`/review/${w.id}`)} style={{ marginTop: 8, minHeight: 40, justifyContent: 'center' }}>
+            <Pressable key={w.id} onPress={() => router.push(`/review/${w.id}`)} style={{ marginTop: 4, minHeight: 40, justifyContent: 'center' }}>
               <Text style={{ color: C.ink }}>✓ {w.name} · {w.min ?? '?'} min <Text style={{ color: C.coral }}>Review ›</Text></Text>
             </Pressable>
           ))}
-          {cp && day.pd && sel <= t && <DayLink pd={day.pd} match={matchFor(day.pd, workouts)} workouts={workouts} onLink={linkSession} />}
-          {canMoveFrom(sel) && <Button kind="ghost" title="Move to another day" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => { setMsg(null); setGm(null); setMoving(sel); }} />}
         </Card>
       </>)}
 

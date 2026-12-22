@@ -5,7 +5,7 @@
 // If you did two sessions of that sport that day, the one closest to the planned length is used.
 // You can also link a session to a planned one by hand (or mark it extra); that always wins.
 import { addDays, key, parse, today } from './dates';
-import { autoSteps, planDay, sportOf } from './coachplan';
+import { autoSteps, planDay, planDays, planSession, sportOf } from './coachplan';
 import { plannedLoad } from './performance';
 
 const PLAN_SPORT = { run: 'Run', bike: 'Bike', swim: 'Swim', strength: 'Strength', mobility: 'Mobility' };
@@ -111,36 +111,50 @@ export function compareSession(pd, w) {
   return { score, lvl, rows, zones, lifts, summary, planned: pd };
 }
 
-// Links you set by hand: { workoutId: 'YYYY-MM-DD' (the planned day it belongs to) | 'none' (extra) }.
-// Set by the store, so every plan-vs-actual check follows them.
-let LINKS = {};
-export function setLinks(l) { LINKS = l || {}; }
+// Links you set by hand: { workoutId: planned session id ("2026-12-21" or "2026-12-21_2") | 'none' (extra) }.
+// Links made before double days hold just a date, which is the id of that day's first session.
+// Set by the store with the plan, so every plan-vs-actual check follows them.
+let LINKS = {}, PLAN = null;
+export function setLinks(l, plan) { LINKS = l || {}; PLAN = plan || null; }
 export const linkOf = id => LINKS[id];
+const linkedTo = (w, pd) => LINKS[w.id] === pd.id || (LINKS[w.id] === pd.date && pd.id === pd.date);
 
-// The finished session that belongs to a planned day (or null).
-// A session you linked to this day wins. Otherwise Pulse picks by date and sport, skipping
-// sessions you linked elsewhere or marked as extra.
+// Which finished session belongs to each planned session on one day: { sessionId: workout }.
+// Sessions you linked by hand come first; then Pulse matches by sport, each session to the
+// unlinked activity that day closest to its planned length, never one activity twice.
+function assign(sessions, workouts) {
+  const out = {}, used = new Set();
+  for (const s of sessions) { const l = workouts.find(w => linkedTo(w, s)); if (l) { out[s.id] = l; used.add(l.id); } }
+  const date = sessions[0]?.date;
+  for (const s of sessions) {
+    if (out[s.id]) continue;
+    const pool = workouts.filter(w => w.date === date && !LINKS[w.id] && !used.has(w.id) && sameSport(s, w))
+      .sort((a, b) => Math.abs((a.min || 0) - s.min) - Math.abs((b.min || 0) - s.min));
+    if (pool[0]) { out[s.id] = pool[0]; used.add(pool[0].id); }
+  }
+  return out;
+}
+const dayOf = pd => { const l = PLAN ? planDays(PLAN, pd.date) : []; return l.some(x => x.id === pd.id) ? l : [pd]; };
+
+// The finished session that belongs to a planned session (or null).
 export function matchFor(pd, workouts) {
   if (!pd || pd.type === 'rest') return null;
-  const linked = workouts.find(w => LINKS[w.id] === pd.date);
-  if (linked) return linked;
-  const same = workouts.filter(w => w.date === pd.date && !LINKS[w.id]);
-  const pool = same.filter(w => sameSport(pd, w));
-  if (!pool.length) return null;
-  return pool.slice().sort((a, b) => Math.abs((a.min || 0) - pd.min) - Math.abs((b.min || 0) - pd.min))[0];
+  return assign(dayOf(pd), workouts)[pd.id] || null;
 }
 
-// The planned day a finished session belongs to (or null if it was extra).
+// The planned session a finished one belongs to (or null if it was extra).
 export function plannedFor(plan, w, workouts) {
   const l = LINKS[w.id];
   if (l === 'none') return null;
-  if (l) { const d = plan ? planDay(plan, l) : null; return d && d.type !== 'rest' ? d : null; }
-  const pd = plan ? planDay(plan, w.date) : null;
-  if (!pd || pd.type === 'rest') return null;
-  const m = matchFor(pd, workouts);
-  // Matched: this is the planned session. Another session matched (or was linked here): this one was extra.
-  // Nothing of that sport that day: compare anyway, so a swap (e.g. a run instead of a ride) shows up.
-  return m ? (m.id === w.id ? pd : null) : pd;
+  if (l) { const d = plan ? planSession(plan, l) : null; return d && d.type !== 'rest' ? d : null; }
+  const day = plan ? planDays(plan, w.date) : [];
+  if (!day.length) return null;
+  const a = assign(day, workouts);
+  const mine = day.find(s => a[s.id]?.id === w.id);
+  if (mine) return mine;
+  // Not matched: if a planned session that day has nothing yet, compare with it anyway, so a swap
+  // (e.g. a run instead of a ride) shows up. Otherwise it was an extra session.
+  return day.find(s => !a[s.id]) || null;
 }
 
 // Planned sessions near a finished one, for linking by hand: up to `days` either side, not rest days.
@@ -158,21 +172,36 @@ export function sessionChoices(pd, workouts, days = 3) {
     .sort((a, b) => Math.abs(parse(a.date) - parse(pd.date)) - Math.abs(parse(b.date) - parse(pd.date)));
 }
 
+// A day's overall mark from its sessions' marks: ✓ only when every session was done to plan.
+function dayMark(list) {
+  if (!list.length) return 'rest';
+  const s = list.map(x => x.status), done = s.filter(x => ['go', 'mid', 'low'].includes(x));
+  if (s.every(x => x === s[0])) return s[0];
+  if (!done.length) return s.includes('missed') ? 'missed' : s.includes('today') ? 'today' : 'upcoming';
+  return s.includes('missed') || done.some(x => x !== 'go') ? 'mid' : done.length === s.length ? 'go' : 'mid';
+}
+
 // Monday–Sunday: what was planned, what was done, and how well it matched.
+// Each day has `items` (one per planned session) and, for days with one session, pd / w / cmp as before.
 export function weekStatus(plan, workouts, monday) {
   const t = today();
   const days = Array.from({ length: 7 }, (_, i) => {
     const k = key(addDays(parse(monday), i));
-    const pd = plan && k >= plan.start && k <= plan.end ? planDay(plan, k) : null;
-    const w = matchFor(pd, workouts);
-    const cmp = w ? compareSession(pd, w) : null;
-    const status = !pd || pd.type === 'rest' ? 'rest' : w ? (cmp?.lvl || 'go') : k < t ? 'missed' : k === t ? 'today' : 'upcoming';
-    return { k, pd, w, cmp, status };
+    const inPlan = plan && k >= plan.start && k <= plan.end;
+    const sessions = inPlan ? planDays(plan, k) : [];
+    const a = assign(sessions, workouts);
+    const items = sessions.map(pd => {
+      const w = a[pd.id] || null, cmp = w ? compareSession(pd, w) : null;
+      return { pd, w, cmp, status: w ? (cmp?.lvl || 'go') : k < t ? 'missed' : k === t ? 'today' : 'upcoming' };
+    });
+    const first = items[0];
+    return { k, pd: first?.pd || (inPlan ? planDay(plan, k) : null), w: first?.w || null, cmp: first?.cmp || null, status: dayMark(items), items };
   });
-  const matched = new Set(days.map(d => d.w?.id).filter(Boolean));
+  const all = days.flatMap(d => d.items.map(x => ({ ...x, k: d.k })));
+  const matched = new Set(all.map(x => x.w?.id).filter(Boolean));
   const extras = workouts.filter(w => w.date >= monday && w.date <= key(addDays(parse(monday), 6)) && !matched.has(w.id));
-  const due = days.filter(d => d.pd && d.pd.type !== 'rest' && d.k <= t);
-  const done = due.filter(d => d.w);
-  const scores = done.map(d => d.cmp?.score).filter(s => s != null);
+  const due = all.filter(x => x.k <= t);
+  const done = due.filter(x => x.w);
+  const scores = done.map(x => x.cmp?.score).filter(s => s != null);
   return { days, extras, due: due.length, done: done.length, avg: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null };
 }
