@@ -33,7 +33,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [] };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -119,7 +119,7 @@ export function DataProvider({ children }) {
       const e = energy(metrics, loads, d);
       if (e) { metrics[d].bb = e.score; metrics[d].bbEst = e.parts; }
     }
-    setRaceContext(races, r => predictedFinish(r, metrics, all, data.athlete));
+    setRaceContext(races, r => predictedFinish(r, metrics, all, data.athlete), data.transitions || []);
     return {
       ready, metrics, workouts: all, data: view, creds, sync, wxState,
       refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
@@ -139,6 +139,24 @@ export function DataProvider({ children }) {
           return { ok: true };
         } catch (e) { return { ok: false, error: e?.message || 'Couldn’t get your history.' }; }
       },
+      setStepGoal: n => update(d => ({ settings: { ...d.settings, stepGoal: n } })),
+      // Gear: add or edit, put one in use (the other of that kind stops counting), replace, remove.
+      saveGear: g => update(d => {
+        const list = (d.gear || []).filter(x => x.id !== g.id);
+        const isNew = !(d.gear || []).some(x => x.id === g.id), t = key(new Date());
+        const close = x => (x.kind === g.kind && x.sport === g.sport && isNew ? { ...x, periods: (x.periods || []).map(p => (p.to ? p : { ...p, to: t })) } : x);
+        return { gear: [...list.map(close), isNew ? { ...g, periods: [{ from: g.from || t }] } : g] };
+      }),
+      wearGear: id => update(d => {
+        const g = (d.gear || []).find(x => x.id === id), t = key(new Date());
+        if (!g) return {};
+        return { gear: d.gear.map(x => (x.id === id ? { ...x, retired: false, periods: [...(x.periods || []).filter(p => p.to), { from: t }] }
+          : x.kind === g.kind && x.sport === g.sport ? { ...x, periods: (x.periods || []).map(p => (p.to ? p : { ...p, to: t })) } : x)) };
+      }),
+      retireGear: id => update(d => { const t = key(new Date()); return { gear: (d.gear || []).map(x => (x.id === id ? { ...x, retired: true, periods: (x.periods || []).map(p => (p.to ? p : { ...p, to: t })) } : x)) }; }),
+      deleteGear: id => update(d => ({ gear: (d.gear || []).filter(x => x.id !== id) })),
+      saveTransition: x => update(d => ({ transitions: [...(d.transitions || []).filter(y => y.id !== x.id), x] })),
+      deleteTransition: id => update(d => ({ transitions: (d.transitions || []).filter(y => y.id !== id) })),
       toggleRaceItem: (raceId, item) => update(d => { const w = { ...(d.raceWeek || {}) }; w[raceId] = { ...(w[raceId] || {}), [item]: !w[raceId]?.[item] }; return { raceWeek: w }; }),
       deleteRace: id => update(d => ({ races: allRaces(d).filter(x => x.id !== id) })),
       // Reps and laps of one intervals.icu session, fetched once and kept.

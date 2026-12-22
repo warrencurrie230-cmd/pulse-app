@@ -48,6 +48,15 @@ export default function Progress() {
         <Text style={{ color: '#fff', marginTop: 10, fontWeight: '600' }}>Zones, predicted race times and fitness forecast ›</Text>
       </Pressable>
 
+      <Row style={{ marginTop: 10, gap: 8 }}>
+        {[['/season', '📅 Season', 'Races and training phases'], ['/transitions', '⏱ Transitions', 'Practise T1 and T2'], ['/gear', '👟 Shoes and bike', 'Km and replacing'], ['/steps', '🚶 Steps', 'Daily, weekly, yearly']].map(([to, t, sub]) => (
+          <Pressable key={to} onPress={() => router.push(to)} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 16, padding: 12, flexBasis: '48%', flexGrow: 1 }}>
+            <Text style={{ color: C.ink, fontWeight: '700' }}>{t} ›</Text>
+            <Small style={{ fontSize: 12 }}>{sub}</Small>
+          </Pressable>
+        ))}
+      </Row>
+
       <Pressable onPress={() => router.push('/totals')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 16, marginTop: 10 }}>
         <Text style={{ color: C.ink, fontWeight: '700' }}>Distance and time ›</Text>
         <Small>Swim, bike and run totals with average pace and speed: all time and year by year.</Small>

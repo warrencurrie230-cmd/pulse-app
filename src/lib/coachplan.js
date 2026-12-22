@@ -4,6 +4,8 @@
 // You paste that text into Pulse, and these functions turn it into workouts the app understands.
 import { addDays, key, parse } from './dates';
 import { raceListLines } from './races';
+import { seasonLines } from './season';
+import { transitionLines } from './transitions';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 import { RACES, bestOf, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals, resultLines } from './performance';
@@ -169,8 +171,8 @@ export function sportOf(w) {
 const paceTxt = (min, km, per) => { const p = (min / km) * per; return `${Math.floor(p)}:${String(Math.round((p % 1) * 60)).padStart(2, '0')}`; };
 
 // All your races and a way to predict each finish, set by the store (raceplan.js imports this file).
-let RACE_CTX = { races: [], predict: null };
-export function setRaceContext(races, predict) { RACE_CTX = { races, predict }; }
+let RACE_CTX = { races: [], predict: null, transitions: [] };
+export function setRaceContext(races, predict, transitions) { RACE_CTX = { races, predict, transitions }; }
 
 // Race, readiness, predictions and time in zones (last 4 weeks).
 function performanceLines(metrics, workouts, plan, race, today) {
@@ -188,6 +190,7 @@ function performanceLines(metrics, workouts, plan, race, today) {
   const res = pr.run.filter(r => r.res);
   if (res.length) out.push('Run predictions from their own race results: ' + res.map(r => `${r.label} ${fmtTime(r.result)} (from their ${r.res.r.name})`).join('; '));
   out.push(...resultLines());
+  out.push(...seasonLines(RACE_CTX.races, today), ...transitionLines(RACE_CTX.transitions));
   const from = key(addDays(parse(today), -27));
   for (const [sp, f, name] of [['bike', 'hrZ', 'Bike HR'], ['bike', 'pwrZ', 'Bike power'], ['run', 'hrZ', 'Run HR'], ['run', 'paceZ', 'Run pace'], ['swim', 'paceZ', 'Swim pace'], ['swim', 'hrZ', 'Swim HR']]) {
     const z = zoneTotals(workouts, from, today, f, sp);

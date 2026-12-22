@@ -1,7 +1,7 @@
 // HEALTH: trends for HRV, body battery, sleep and resting heart rate.
 import { useData } from '../../lib/store';
 import { addDays, key, today } from '../../lib/dates';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
 import { Chart } from '../../components/graphics';
 import { router } from 'expo-router';
@@ -27,6 +27,11 @@ export default function Health() {
         {creds ? <Button title={sync.busy ? 'Syncing…' : 'Sync now'} disabled={sync.busy} onPress={runSync} /> : <Button title="Check in" onPress={() => router.push('/checkin')} />}
       </Row>
       {sync.error && <Small style={{ color: C.low, marginTop: 6 }}>{sync.error}</Small>}
+
+      <Pressable onPress={() => router.push('/steps')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, marginTop: 16 }}>
+        <Text style={{ color: C.ink, fontWeight: '700' }}>🚶 Steps ›</Text>
+        <Small>Today, the last 30 days, streaks and year by year.</Small>
+      </Pressable>
 
       <H2>Aches and niggles</H2>
       <Card>

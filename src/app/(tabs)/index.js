@@ -1,5 +1,6 @@
 // TODAY: readiness, today's numbers, today's session and daily habits.
 import { AfterRace, RaceWeek } from '../../components/RaceWeek';
+import { GearAlert } from '../../components/GearAlert';
 import { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
@@ -100,7 +101,7 @@ export default function Today() {
   const waterGoal = food?.water ? Math.round(food.water * 4) : 8;
   // Calories come from the Food tab when you've logged food today.
   const eaten = (data.food[k] || []).reduce((a, e) => a + (+e.kcal || 0), 0);
-  const habits = [['Water', m.water || 0, waterGoal, 'glasses'], ['Steps', m.steps || 0, 10000, ''], ['Calories', Math.round(eaten || m.kcal || 0), food?.kcal || 2400, 'kcal']];
+  const habits = [['Water', m.water || 0, waterGoal, 'glasses'], ['Steps', m.steps || 0, data.settings?.stepGoal || 10000, ''], ['Calories', Math.round(eaten || m.kcal || 0), food?.kcal || 2400, 'kcal']];
 
   return (
     <Screen title="Today" right={
@@ -140,6 +141,7 @@ export default function Today() {
         </Pressable>
       )}
       <RaceWeek race={data.race} today={k} />
+      <GearAlert />
       <AfterRace races={data.races} today={k} />
       {data.race && data.race.date >= k && <RaceCard race={data.race} rr={raceReadiness(data.race, metrics, workouts, data.coachPlan)} />}
       {(() => {
@@ -176,10 +178,10 @@ export default function Today() {
       <H2>Daily habits</H2>
       <Card>
         {habits.map(([n, v, g, u]) => (
-          <View key={n} style={{ marginBottom: 14 }}>
-            <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '600', color: C.ink }}>{n}</Text><Small>{v.toLocaleString()} / {g.toLocaleString()} {u}</Small></Row>
+          <Pressable key={n} disabled={n !== 'Steps'} onPress={() => router.push('/steps')} accessibilityRole={n === 'Steps' ? 'button' : undefined} style={{ marginBottom: 14 }}>
+            <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '600', color: C.ink }}>{n}{n === 'Steps' ? ' ›' : ''}</Text><Small>{v.toLocaleString()} / {g.toLocaleString()} {u}</Small></Row>
             <Bar value={v} goal={g} />
-          </View>
+          </Pressable>
         ))}
         <Row><Button kind="dark" title="+1 glass of water" onPress={() => addWater(k)} /><Button kind="ghost" title="Update" onPress={() => router.push('/checkin')} /></Row>
       </Card>

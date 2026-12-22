@@ -42,7 +42,7 @@ export default function Totals() {
   const t = data.totals;
   const run = async force => { setErr(null); setBusy('Starting…'); const r = await loadTotals(force, y => setBusy(`Reading ${y}…`)); setBusy(null); if (!r.ok) setErr(r.error); };
   // On open: the first time reads your whole history, later just this year and last.
-  useEffect(() => { if (creds) loadTotals(false, y => setBusy(`Reading ${y}…`)).then(r => { setBusy(null); if (!r.ok) setErr(r.error); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- on open
+  useEffect(() => { if (creds) loadTotals(false, y => setBusy(`Reading ${y}…`)).then(r => { setBusy(null); if (!r.ok) setErr(r.error); }); }, [creds]); // eslint-disable-line react-hooks/exhaustive-deps -- on open, once logged in
 
   const years = Object.keys(t?.years || {}).sort((a, b) => b - a);
   const all = allTime(t?.years);

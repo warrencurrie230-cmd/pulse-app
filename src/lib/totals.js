@@ -30,6 +30,18 @@ export function sumYear(list) {
   return { sports: out, hidden };
 }
 
+// Steps in a year of intervals.icu wellness rows (from your watch via Garmin).
+export function sumSteps(rows) {
+  const o = { total: 0, days: 0, best: 0, bestDate: null, over10k: 0 };
+  for (const r of rows || []) {
+    const v = +r.steps || 0;
+    if (!v) continue;
+    o.total += v; o.days++; if (v >= 10000) o.over10k++;
+    if (v > o.best) { o.best = v; o.bestDate = r.id; }
+  }
+  return o;
+}
+
 // Every year back from this one, until two empty years in a row (or 2000). onYear(year) reports progress.
 export async function fetchHistory(creds, { from, onYear } = {}) {
   const now = new Date().getFullYear(), years = {};
@@ -37,9 +49,9 @@ export async function fetchHistory(creds, { from, onYear } = {}) {
   for (let y = now; y >= 2000; y--) {
     if (from && y < from) break;
     onYear?.(y);
-    const list = await getPath(`/activities?oldest=${y}-01-01&newest=${y}-12-31`, creds);
-    const s = sumYear(list);
-    const any = (list || []).length > 0;
+    const [list, well] = await Promise.all([getPath(`/activities?oldest=${y}-01-01&newest=${y}-12-31`, creds), getPath(`/wellness?oldest=${y}-01-01&newest=${y}-12-31`, creds).catch(() => [])]);
+    const s = { ...sumYear(list), steps: sumSteps(well) };
+    const any = (list || []).length > 0 || s.steps.days > 0;
     if (any) { years[y] = s; empty = 0; } else if (!from && ++empty >= 2) break;
   }
   return years;

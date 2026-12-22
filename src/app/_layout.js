@@ -20,6 +20,10 @@ export default function RootLayout() {
         <Stack.Screen name="trends" options={{ title: 'Long-term progress' }} />
         <Stack.Screen name="calendar" options={{ title: 'Calendar' }} />
         <Stack.Screen name="totals" options={{ title: 'Distance and time' }} />
+        <Stack.Screen name="steps" options={{ title: 'Steps' }} />
+        <Stack.Screen name="gear" options={{ title: 'Shoes and bike' }} />
+        <Stack.Screen name="season" options={{ title: 'Your season' }} />
+        <Stack.Screen name="transitions" options={{ title: 'Transition practice' }} />
         <Stack.Screen name="review/[id]" options={{ title: 'Session review' }} />
         <Stack.Screen name="workout/[id]" options={{ title: 'Workout', gestureEnabled: false }} />
       </Stack>
