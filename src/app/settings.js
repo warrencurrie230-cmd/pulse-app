@@ -7,8 +7,20 @@ import { backupAge, backupSummary, makeBackup, pickBackupFile, readBackup, saveB
 import { copy, paste } from '../lib/clipboard';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
 
+// How much of the phone's browser storage Pulse uses (Safari allows about 5 MB).
+function StorageLine({ s }) {
+  if (!s) return null;
+  const mb = s.size / 1048576, col = s.error || mb > 4 ? C.low : mb > 3 ? C.mid : C.mute;
+  return (
+    <Small style={{ marginTop: 10, color: col }}>
+      {s.error ? 'Pulse couldn’t save: this phone’s storage for Pulse is full. Back up now, then send me a screenshot.'
+        : `Storage: ${mb < 0.1 ? 'under 0.1' : mb.toFixed(1)} MB of about 5 MB used.${s.trimmed ? ' Old session charts were cleared to make room (they reload when you open a session).' : ''}${mb > 3 ? ' Getting full: back up soon.' : ''}`}
+    </Small>
+  );
+}
+
 export default function Settings() {
-  const { creds, connect, disconnect, runSync, sync, data, markBackup, restoreBackup } = useData();
+  const { creds, connect, disconnect, runSync, sync, data, markBackup, restoreBackup, storage } = useData();
   const [bk, setBk] = useState(null); // backup message
   const [pending, setPending] = useState(null); // a backup waiting for you to confirm the restore
   const [athleteId, setAthleteId] = useState(creds?.athleteId || '');
@@ -41,7 +53,7 @@ export default function Settings() {
       const how = await saveBackupFile(text);
       if (how === 'cancelled') return setBk({ text: 'Backup not saved.' });
       markBackup();
-      setBk({ ok: true, text: how === 'shared' ? 'Backup ready. Choose Save to Files (iCloud Drive keeps it safe if you lose your phone).' : 'Backup saved to your Downloads (on iPhone: the Files app).' });
+      setBk({ ok: true, text: how === 'shared' ? 'Backup ready. Choose Drive (or Save to Files → Google Drive).' : 'Backup saved to your Downloads (on iPhone: the Files app).' });
     } catch {
       try { await copy(text); markBackup(); setBk({ ok: true, text: 'Couldn’t save a file here, so the backup is copied instead. Paste it into a note to keep it.' }); }
       catch { setBk({ bad: true, text: 'Couldn’t save or copy the backup. Try again.' }); }
@@ -84,13 +96,15 @@ export default function Settings() {
 
       <H2>Backup</H2>
       <Card>
-        <Small>Pulse keeps your food log, notes, reviews, routes and weekly analyses on this phone only. Back up every week or two and save the file to iCloud Drive, so nothing is lost if you change or lose your phone. Your intervals.icu key isn’t included.</Small>
-        <Text style={{ color: age == null || age > 14 ? C.low : C.ink, marginTop: 8, fontWeight: '600' }}>{age == null ? 'No backup yet.' : `Last backup ${age === 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`}.`}</Text>
+        <Small>Pulse keeps your food log, notes, reviews, routes and weekly analyses on this phone only. Back up once a week, so nothing is lost if you change or lose your phone. Your intervals.icu key isn’t included.</Small>
+        <Small style={{ marginTop: 6 }}>To save to Google Drive: tap Back up now → in the share sheet tap Drive (or Save to Files → Google Drive) → pick a folder like “Pulse backups”. Needs the Google Drive app on your phone. To restore: Restore from file → Browse → Google Drive → the newest pulse-backup file.</Small>
+        <Text style={{ color: age == null || age > 7 ? C.low : C.ink, marginTop: 8, fontWeight: '600' }}>{age == null ? 'No backup yet.' : `Last backup ${age === 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`}.`}</Text>
         <Row style={{ marginTop: 10 }}>
           <Button title="Back up now" onPress={backup} />
           <Button kind="ghost" title="Restore from file" onPress={fromFile} />
           <Button kind="ghost" title="Restore from paste" onPress={fromPaste} />
         </Row>
+        <StorageLine s={storage} />
         {pending && (
           <View style={{ marginTop: 12, backgroundColor: C.bg, borderRadius: 12, padding: 12 }}>
             <Text style={{ fontWeight: '700', color: C.ink }}>Restore this backup?</Text>

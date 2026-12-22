@@ -29,12 +29,12 @@ export function backupSummary(d) {
 
 // Days since the last backup (null if never).
 export const backupAge = d => (d.lastBackup ? Math.max(0, Math.floor((Date.now() - d.lastBackup) / 86400000)) : null);
-// A nudge for Today once there's something worth keeping and no backup for 14 days.
+// A nudge for Today once there's something worth keeping and no backup for 7 days.
 export function backupDue(d) {
   const has = (d.workouts?.length || 0) + Object.keys(d.food || {}).length + Object.keys(d.coachReviews || {}).length + (d.coachPlan ? 1 : 0);
   const age = backupAge(d);
-  if (has < 3 || (age != null && age < 14)) return null;
-  return age == null ? 'You haven’t backed up Pulse yet. It only lives on this phone.' : `Your last backup was ${age} days ago.`;
+  if (has < 3 || (age != null && age < 7)) return null;
+  return age == null ? 'You haven’t backed up Pulse yet. It only lives on this phone: save a copy to Google Drive.' : `Your last backup was ${age} days ago. Back up weekly to Google Drive.`;
 }
 
 // Save the file: the share sheet on iPhone (Save to Files, iCloud Drive, AirDrop), or a download elsewhere.

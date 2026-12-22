@@ -137,7 +137,7 @@ export default function Today() {
       {backupDue(data) && (
         <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 14, padding: 12, marginTop: 12 }}>
           <Text style={{ color: C.ink, fontWeight: '700' }}>Back up your data</Text>
-          <Small>{backupDue(data)} Tap to save a backup to iCloud Drive ›</Small>
+          <Small>{backupDue(data)} Tap Back up now, then choose Google Drive ›</Small>
         </Pressable>
       )}
       <RaceWeek race={data.race} today={k} />

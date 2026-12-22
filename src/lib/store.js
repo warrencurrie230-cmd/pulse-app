@@ -46,8 +46,17 @@ export function DataProvider({ children }) {
   const loaded = useRef(false);
 
   // Save whenever the data changes (after the first load).
+  // If the phone's storage is full, old session charts and conditions are cleared (they can be fetched again)
+  // and the save is tried once more. The size is shown in Settings.
+  const [storage, setStorage] = useState({ size: 0, error: false, trimmed: false });
   useEffect(() => {
-    if (loaded.current) AsyncStorage.setItem(DATA_KEY, JSON.stringify(data)).catch(() => {});
+    if (!loaded.current) return;
+    const text = JSON.stringify(data), size = Math.round(text.length / 10240) * 10240;
+    AsyncStorage.setItem(DATA_KEY, text).then(() => setStorage(o => (o.size === size && !o.error ? o : { ...o, size, error: false })), () => {
+      const slim = { ...data, streams: Object.fromEntries(Object.entries(data.streams || {}).sort((a, b) => b[1].t - a[1].t).slice(0, 5)), conditions: {}, wx: null };
+      const t2 = JSON.stringify(slim);
+      AsyncStorage.setItem(DATA_KEY, t2).then(() => { setStorage({ size: t2.length, error: false, trimmed: true }); setData(slim); }, () => setStorage({ size, error: true, trimmed: false }));
+    });
   }, [data]);
 
   const update = useCallback(fn => setData(d => ({ ...d, ...fn(d) })), []);
@@ -181,6 +190,7 @@ export function DataProvider({ children }) {
         } catch (e) { return { ok: false, error: e?.message || 'Couldn’t load the history.' }; }
       },
       // Backups: note when one was made, and put a backup's data back (the API key is not in it).
+      storage,
       markBackup: () => update(() => ({ lastBackup: Date.now() })),
       restoreBackup: saved => setData({ ...EMPTY, ...saved, lastBackup: Date.now() }),
       // Heart rate, pace and power through one session, fetched once. Only the 40 most recent sessions are kept.
@@ -275,7 +285,7 @@ export function DataProvider({ children }) {
         } catch (e) { return { ok: false, error: e?.message || 'Sending failed.' }; }
       },
     };
-  }, [data, creds, ready, sync, update, runSync, wxState, refreshWeather]);
+  }, [data, creds, ready, sync, update, runSync, wxState, refreshWeather, storage]);
 
   return createElement(Ctx.Provider, { value }, children);
 }
