@@ -121,7 +121,32 @@ export const RUN_DISTANCES = [['5 km', 5], ['10 km', 10], ['21.1 km', 21.0975], 
 export const SWIM_DISTANCES = [['400 m', 0.4], ['1 km', 1], ['1.5 km', 1.5], ['2 km', 2], ['2.5 km', 2.5], ['3 km', 3], ['4 km', 4], ['5 km', 5]];
 export const BIKE_DISTANCES = [['20 km', 20], ['40 km', 40], ['55 km', 55], ['106 km', 106]];
 
-// One sport at one distance, as it stood on asOf: { vo2, recent } in minutes (vo2 is for runs only).
+// Your own race results (entered in Performance) and today's FTP, set by the store so every
+// prediction can use them. results: [{ id, sport: 'Bike'|'Run'|'Swim', name, date, km, min, elev, watts }]
+let CTX = { results: [], ftp: null };
+export function setPerfContext(c) { CTX = { ...CTX, ...c }; }
+
+// Average power you can hold for a ride of this many hours, as a share of FTP.
+const holdable = h => Math.max(0.6, Math.min(0.95, 0.95 - 0.075 * (h - 1)));
+
+// Your best real result near this distance (within about a quarter either way), scaled to the exact
+// distance and, for rides with power, to your FTP now. Null when there isn't one.
+export function resultAt(sport, km, asOf = key(new Date())) {
+  const near = (CTX.results || []).filter(r => r.sport === sport && r.date <= asOf && r.km && r.min && r.km >= km * 0.75 && r.km <= km * 1.33);
+  if (!near.length) return null;
+  near.sort((a, b) => Math.abs(Math.log(a.km / km)) - Math.abs(Math.log(b.km / km)) || b.date.localeCompare(a.date));
+  const r = near[0], e = FROM[sport][2];
+  let min = riegel(r.min, r.km, km, e), adj = 0;
+  if (sport === 'Bike' && r.watts && CTX.ftp) {
+    const expect = CTX.ftp * holdable(r.min / 60);
+    // Time changes with roughly the square root of power on a rolling course.
+    const f = Math.max(0.85, Math.min(1.15, Math.pow(r.watts / expect, 0.45)));
+    adj = Math.round((1 - f) * 100); min *= f;
+  }
+  return { min, r, adj, expectW: sport === 'Bike' && CTX.ftp ? Math.round(CTX.ftp * holdable(r.min / 60)) : null };
+}
+
+// One sport at one distance, as it stood on asOf: { vo2, recent, result } in minutes (vo2 is for runs only).
 const FROM = { Run: [3, 60, 1.06], Swim: [0.4, 10, 1.04], Bike: [15, 300, 1.03] }; // shortest and longest session used, Riegel exponent
 export function predictAt(metrics, workouts, sport, km, asOf = key(new Date())) {
   const since = key(addDays(parse(asOf), -84));
@@ -130,10 +155,12 @@ export function predictAt(metrics, workouts, sport, km, asOf = key(new Date())) 
   const [minKm, maxKm, e] = FROM[sport];
   const ps = workouts.filter(w => w.date >= since && w.date <= asOf && sportOf(w) === sport && w.km >= minKm && w.km <= maxKm && w.min && !/virtual/i.test(w.sport || ''))
     .map(w => riegel(w.min, w.km, km, e));
-  return { vo2: vo2 ? timeFromVo2(vo2, km) : null, recent: ps.length ? Math.min(...ps) : null };
+  const res = resultAt(sport, km, asOf);
+  return { vo2: vo2 ? timeFromVo2(vo2, km) : null, recent: ps.length ? Math.min(...ps) : null, result: res ? res.min : null, res };
 }
-// The single best estimate: the faster of the two for runs.
-export const bestOf = p => (p.recent && p.vo2 ? Math.min(p.recent, p.vo2) : p.recent ?? p.vo2 ?? null);
+// The single best estimate. A real result at (or near) the distance comes first: it was raced on a real
+// course. Otherwise the faster of VO2 max and recent sessions.
+export const bestOf = p => p.result ?? (p.recent && p.vo2 ? Math.min(p.recent, p.vo2) : p.recent ?? p.vo2 ?? null);
 
 // Predicted times from your watch's VO2 max and from your best recent sessions.
 // asOf: work them out as they stood on that date (for week-on-week changes). Defaults to today.

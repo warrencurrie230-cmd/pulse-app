@@ -15,6 +15,7 @@ import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
 import { garminEvents, readPlan } from './coachplan';
 import { moveSession } from './calendar';
+import { setPerfContext } from './performance';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -27,7 +28,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [] };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [] };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -92,6 +93,9 @@ export function DataProvider({ children }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- run once on open
 
   const value = useMemo(() => {
+    // Race results and today's FTP feed every race-time prediction.
+    const ftpNow = data.athlete?.bike?.ftp || [...data.activities].sort((a, b) => b.date.localeCompare(a.date)).find(a => a.ftp)?.ftp || null;
+    setPerfContext({ results: data.results || [], ftp: ftpNow });
     const metrics = {};
     for (const [d, m] of Object.entries(data.synced)) metrics[d] = { ...m };
     for (const [d, m] of Object.entries(data.manual)) {
@@ -155,6 +159,9 @@ export function DataProvider({ children }) {
       saveWorkout: w => update(d => ({ workouts: [...d.workouts.filter(x => x.id !== w.id), w] })),
       deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),
       setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
+      // Your own race results, used for race-time predictions.
+      saveResult: r => update(d => ({ results: [...(d.results || []).filter(x => x.id !== r.id), r].sort((a, b) => b.date.localeCompare(a.date)) })),
+      deleteResult: id => update(d => ({ results: (d.results || []).filter(x => x.id !== id) })),
       // Aches and niggles for one day: { part: { pain, note } }. An empty object clears the day.
       saveNiggles: (dt, day) => update(d => { const n = { ...(d.niggles || {}) }; if (Object.keys(day).length) n[dt] = day; else delete n[dt]; return { niggles: n }; }),
       // Move a planned session to another day (swaps with what's there). Remembered so the coach is told.

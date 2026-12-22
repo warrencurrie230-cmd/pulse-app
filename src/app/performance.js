@@ -6,9 +6,21 @@ import { addDays, fmtDay, key, parse, today } from '../lib/dates';
 import { racePlan, racePlanRequest } from '../lib/raceplan';
 import { copy } from '../lib/clipboard';
 import { COACH_URL } from '../lib/coachplan';
-import { RACES, RACE_GROUPS, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
+import { RACES, RACE_GROUPS, bestOf, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
 import { FitnessChart, ZoneBar } from '../components/Performance';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
+import { RaceResults } from '../components/RaceResults';
+
+// Under a predicted time: which of your own results it comes from.
+function FromResult({ res, time }) {
+  if (!res) return null;
+  const r = res.r;
+  return (
+    <Small style={{ marginTop: 2, marginBottom: 4 }}>
+      From your {r.name}: {fmtTime(r.min)} for {r.km} km{r.elev ? `, ${r.elev.toLocaleString()} m climbing` : ''}{res.adj ? `, ${res.adj > 0 ? `${res.adj}% faster` : `${-res.adj}% slower`} for your power now (you averaged ${r.watts} W; about ${res.expectW} W is likely today)` : r.watts && res.expectW ? ' (your power now is about the same)' : ''}. Predicted {fmtTime(time)}.
+    </Small>
+  );
+}
 
 function Chip({ on, label, onPress }) {
   return (
@@ -90,7 +102,7 @@ function RacePlanCard({ race }) {
 }
 
 export default function Performance() {
-  const { data, metrics, workouts, setRace } = useData();
+  const { data, metrics, workouts, setRace, saveResult, deleteResult } = useData();
   const race = data.race && data.race.date >= today() ? data.race : null;
   const [editing, setEditing] = useState(false);
   const [span, setSpan] = useState(28);
@@ -108,7 +120,7 @@ export default function Performance() {
   const ath = data.athlete || {};
   const latest = workouts.find(w => w.ftp || w.eftp);
   const ftp = ath.bike?.ftp || latest?.ftp;
-  const runRows = pr.run.filter(r => r.vo2 || r.recent), swimRows = pr.swim.filter(r => r.recent), bikeRows = pr.bike.filter(r => r.recent);
+  const runRows = pr.run.filter(r => r.vo2 || r.recent || r.result), swimRows = pr.swim.filter(r => r.recent || r.result), bikeRows = pr.bike.filter(r => r.recent || r.result);
   const noZones = !workouts.some(w => w.hrZ || w.pwrZ || w.paceZ);
 
   return (
@@ -194,19 +206,28 @@ export default function Performance() {
               <Text style={{ width: 84, textAlign: 'right', color: C.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{r.recent ? fmtTime(r.recent) : '–'}</Text>
             </Row>
           ))}
+          {runRows.filter(r => r.res).map(r => <FromResult key={r.label} res={r.res} time={r.result} />)}
         </>)}
-        {[['Bike (outdoor, flat-ish)', bikeRows], ['Swim', swimRows]].map(([t, rows]) => rows.length > 0 && (
+        {[['Bike', bikeRows], ['Swim', swimRows]].map(([t, rows]) => rows.length > 0 && (
           <View key={t} style={{ marginTop: 14 }}>
             <Text style={{ fontWeight: '700', color: C.ink }}>{t}</Text>
             {rows.map(r => (
-              <Row key={r.label} style={{ flexWrap: 'nowrap', paddingVertical: 5, borderTopWidth: 1, borderTopColor: C.line }}>
-                <Text style={{ flex: 1, color: C.ink }}>{r.label}</Text>
-                <Text style={{ color: C.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmtTime(r.recent)}</Text>
-              </Row>
+              <View key={r.label} style={{ borderTopWidth: 1, borderTopColor: C.line }}>
+                <Row style={{ flexWrap: 'nowrap', paddingVertical: 5 }}>
+                  <Text style={{ flex: 1, color: C.ink }}>{r.label}{r.res ? <Text style={{ color: C.go, fontWeight: '700' }}>  ★ your result</Text> : ''}</Text>
+                  <Text style={{ color: C.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmtTime(bestOf(r))}</Text>
+                </Row>
+                <FromResult res={r.res} time={r.result} />
+              </View>
             ))}
           </View>
         ))}
-        <Small style={{ marginTop: 10 }}>Estimates for a well-paced race when rested. “VO2 max” uses your watch’s VO2 max (Daniels’ formula); “recent” scales your best session of the last 12 weeks (Riegel’s formula), so it improves as you train and race.</Small>
+        <Small style={{ marginTop: 10 }}>Estimates for a well-paced race when rested. ★ means it comes from one of your own race results near that distance (most accurate, because it was a real course). Otherwise: “VO2 max” uses your watch’s VO2 max (Daniels’ formula); “recent” scales your best session of the last 12 weeks (Riegel’s formula, flat-ish courses), so it improves as you train and race.</Small>
+      </Card>
+
+      <H2>Your race results</H2>
+      <Card>
+        <RaceResults results={data.results || []} onSave={saveResult} onDelete={deleteResult} />
       </Card>
 
       <H2>Time in zones</H2>
