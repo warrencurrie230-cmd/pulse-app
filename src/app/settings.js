@@ -19,6 +19,39 @@ function StorageLine({ s }) {
   );
 }
 
+// Garmin Connect, through your own Cloudflare go-between.
+function GarminSettings() {
+  const { gconn, gsync, data, connectGarmin, disconnectGarmin, syncGarmin } = useData();
+  const [line, setLine] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true); setMsg({ text: 'Checking with Garmin…' });
+    try { const r = await connectGarmin(line); setLine(''); setMsg(r.ok ? { text: `Connected. Brought in ${r.days} days from Garmin.` } : { bad: true, text: r.error }); }
+    catch (e) { setMsg({ bad: true, text: e.message }); }
+    setBusy(false);
+  };
+  return (<>
+    <H2>Garmin Connect</H2>
+    <Card>
+      <Text style={{ color: C.ink, fontWeight: '600' }}>{gconn ? 'Connected' : 'Not connected'}</Text>
+      {gconn && data.lastGarmin && <Small>Last sync {new Date(data.lastGarmin).toLocaleString()}</Small>}
+      {gsync.error && <Small style={{ color: C.low }}>{gsync.error}</Small>}
+      <Small style={{ marginTop: 10 }}>Adds Body Battery, stress, sleep stages and score, HRV status and breathing rate straight from Garmin. It comes through your own go-between on Cloudflare, which holds your Garmin key. Paste the connection line you were given (it starts with https:// and has a # before the code). It’s saved only on this device.</Small>
+      <View style={{ marginTop: 12 }}>
+        <Field label={gconn ? 'Connection line (only to change it)' : 'Connection line'} value={line} onChangeText={setLine} placeholder="https://…workers.dev#code" autoCapitalize="none" autoCorrect={false} spellCheck={false} />
+      </View>
+      {msg && <Text style={{ marginTop: 12, color: msg.bad ? C.low : C.go }}>{msg.text}</Text>}
+      <Row style={{ marginTop: 14 }}>
+        <Button title={busy ? 'Connecting…' : gconn ? 'Save and test' : 'Connect'} disabled={busy || !line.trim()} onPress={save} />
+        {gconn && <Button kind="ghost" title={gsync.busy ? 'Syncing…' : 'Sync Garmin now'} disabled={gsync.busy} onPress={async () => { const r = await syncGarmin(); setMsg(r.ok ? { text: `Synced ${r.days} days from Garmin.` } : { bad: true, text: r.error }); }} />}
+      </Row>
+      {gconn && <Button kind="ghost" title="Disconnect Garmin" style={{ marginTop: 10 }} onPress={() => { disconnectGarmin(); setMsg({ text: 'Disconnected. Garmin data removed from this device.' }); }} />}
+      <Small style={{ marginTop: 10 }}>Your Garmin key runs out after the time you chose when you made it (up to a year). If Garmin stops syncing with a message about the key, make a new key in Garmin Connect and replace GARMIN_KEY in Cloudflare.</Small>
+    </Card>
+  </>);
+}
+
 export default function Settings() {
   const { creds, connect, disconnect, runSync, sync, data, markBackup, restoreBackup, storage } = useData();
   const [bk, setBk] = useState(null); // backup message
@@ -94,6 +127,8 @@ export default function Settings() {
         {creds && <Button kind="ghost" title="Disconnect and remove synced data" style={{ marginTop: 10 }} onPress={() => { disconnect(); setMsg({ text: 'Disconnected. Your own check-ins and workouts are kept.' }); }} />}
       </Card>
 
+      <GarminSettings />
+
       <H2>Backup</H2>
       <Card>
         <Small>Pulse keeps your food log, notes, reviews, routes and weekly analyses on this phone only. Back up once a week, so nothing is lost if you change or lose your phone. Your intervals.icu key isn’t included.</Small>
@@ -124,6 +159,8 @@ export default function Settings() {
         <H3>From intervals.icu</H3>
         <Small style={{ marginTop: 4 }}>HRV, resting heart rate, sleep, weight, steps, calories, fitness and fatigue, plus your activities from the last 8 weeks.
           If you link Garmin to intervals.icu, your watch data arrives here through it.</Small>
+        <H3 style={{ marginTop: 12 }}>From Garmin Connect</H3>
+        <Small style={{ marginTop: 4 }}>Body Battery, stress, sleep stages and score, HRV status, breathing rate, the last 4 weeks. Where intervals.icu has the same number, intervals.icu’s is used.</Small>
         <H3 style={{ marginTop: 12 }}>Your own entries win</H3>
         <Small style={{ marginTop: 4 }}>Anything you type in a morning check-in replaces the synced value for that day.</Small>
       </Card>

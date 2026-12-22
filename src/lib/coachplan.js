@@ -8,6 +8,7 @@ import { seasonLines } from './season';
 import { transitionLines } from './transitions';
 import { glucoseLines } from './glucose';
 import { bestLines } from './bests';
+import { garminLines } from './garmin';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 import { RACES, bestOf, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals, resultLines } from './performance';
@@ -310,7 +311,7 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...garminLines(metrics, Array.from({ length: 7 }, (_, i) => key(addDays(now, i - 6)))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));

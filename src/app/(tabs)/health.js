@@ -8,11 +8,12 @@ import { router } from 'expo-router';
 import { niggleHistory } from '../../lib/niggles';
 import { NiggleHistory } from '../../components/Niggles';
 import { allReadings, classify, fmtG } from '../../lib/glucose';
+import { GarminToday } from '../../components/GarminToday';
 
 const series = (metrics, field, days) => Array.from({ length: days }, (_, i) => { const k = key(addDays(new Date(), i - days + 1)); return { k, v: metrics[k]?.[field] ?? null }; });
 
 export default function Health() {
-  const { metrics, creds, sync, runSync, data } = useData();
+  const { metrics, creds, sync, runSync, data, gconn } = useData();
   const hrv = series(metrics, 'hrv', 28), vals = hrv.map(d => d.v).filter(v => v != null);
   const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   const sd = mean == null ? 0 : Math.sqrt(vals.reduce((a, v) => a + (v - mean) ** 2, 0) / vals.length);
@@ -29,6 +30,8 @@ export default function Health() {
         {creds ? <Button title={sync.busy ? 'Syncing…' : 'Sync now'} disabled={sync.busy} onPress={runSync} /> : <Button title="Check in" onPress={() => router.push('/checkin')} />}
       </Row>
       {sync.error && <Small style={{ color: C.low, marginTop: 6 }}>{sync.error}</Small>}
+      {gconn && data.lastGarmin && <Small style={{ marginTop: 2 }}>Garmin {new Date(data.lastGarmin).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Small>}
+      <GarminToday m={metrics[today()]} y={metrics[key(addDays(new Date(), -1))]} />
 
       <Pressable onPress={() => router.push('/glucose')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, marginTop: 16 }}>
         <Text style={{ color: C.ink, fontWeight: '700' }}>🩸 Blood sugar ›</Text>
@@ -64,8 +67,13 @@ export default function Health() {
               </Row>))}
             <Small style={{ marginTop: 6 }}>An estimate of your energy reserve this morning, calculated by the app. Garmin’s body battery uses its own formula, so the numbers won’t match exactly.</Small>
           </View>
-        ) : <Small style={{ marginTop: 6 }}>{hasBB ? 'Your energy reserve out of 100 when you wake up.' : 'Appears once you have sleep data.'}</Small>}
+        ) : <Small style={{ marginTop: 6 }}>{hasBB ? 'Your Body Battery out of 100 when you wake up.' : 'Appears once you have sleep data.'}</Small>}
       </Card>
+
+      {series(metrics, 'stress', 28).some(d => d.v != null) && (<>
+        <H2>Stress</H2>
+        <Card><Chart data={series(metrics, 'stress', 28)} color={C.mid} /><Small style={{ marginTop: 6 }}>Garmin’s average stress for each day (0–100, from your heart rate). Under 25 is resting. Days that stay high, without hard training, slow your recovery.</Small></Card>
+      </>)}
 
       <H2>Sleep</H2>
       <Card><Chart data={series(metrics, 'sleep', 14)} color={C.plum} unit=" h" bars /><Small style={{ marginTop: 6 }}>Aim for 7–9 hours. Sleep has the biggest effect on readiness.</Small></Card>

@@ -19,6 +19,7 @@ import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
 import { fetchBests } from './bests';
+import { pullGarmin, garminStatus, readConnection } from './garmin';
 import { fetchConditions, fetchSeaForecast } from './conditions';
 import { allRaces, mainRace } from './races';
 import { fetchHistory } from './totals';
@@ -26,6 +27,8 @@ import { fetchHistory } from './totals';
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
 const SYNC_DAYS = 56;
+const GARMIN_KEY = 'pulse.garmin'; // the Garmin go-between's address and access code
+const GARMIN_DAYS = 27;
 
 // The API key goes in the phone's secure storage (Keychain / Keystore).
 // The web version is only for testing; it has no secure storage.
@@ -34,13 +37,15 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
 export function DataProvider({ children }) {
   const [data, setData] = useState(EMPTY);
   const [creds, setCreds] = useState(null); // { athleteId, apiKey }
+  const [gconn, setGconn] = useState(null); // { url, code } for the Garmin go-between
+  const [gsync, setGsync] = useState({ busy: false, error: null });
   const [ready, setReady] = useState(false);
   const [sync, setSync] = useState({ busy: false, error: null });
   const [wxState, setWx] = useState({ busy: false, error: null });
@@ -62,7 +67,20 @@ export function DataProvider({ children }) {
 
   const update = useCallback(fn => setData(d => ({ ...d, ...fn(d) })), []);
 
+  // Garmin Connect: the last 4 weeks of Body Battery, stress, sleep stages and HRV status.
+  const runGarmin = useCallback(async g => {
+    if (!g) return { ok: false };
+    setGsync({ busy: true, error: null });
+    try {
+      const now = new Date(), res = await pullGarmin(g, key(addDays(now, -GARMIN_DAYS)), key(now));
+      update(d => ({ gsynced: { ...d.gsynced, ...res }, lastGarmin: Date.now() }));
+      setGsync({ busy: false, error: null });
+      return { ok: true, days: Object.keys(res).length };
+    } catch (e) { const error = e?.message || 'Garmin sync failed.'; setGsync({ busy: false, error }); return { ok: false, error }; }
+  }, [update]);
+
   const runSync = useCallback(async (c = creds) => {
+    if (gconn) runGarmin(gconn);
     if (!c) return { ok: false, error: 'Connect intervals.icu in Settings first.' };
     setSync({ busy: true, error: null });
     try {
@@ -76,7 +94,7 @@ export function DataProvider({ children }) {
       setSync({ busy: false, error });
       return { ok: false, error };
     }
-  }, [creds, update]);
+  }, [creds, update, gconn, runGarmin]);
 
   // Weather forecast for your home location, kept for an hour.
   const refreshWeather = useCallback(async (home, force, wx) => {
@@ -100,6 +118,8 @@ export function DataProvider({ children }) {
         if (raw) { saved = { ...EMPTY, ...JSON.parse(raw) }; saved.coachPlan = planWithIds(saved.coachPlan); setData(saved); }
         const rawCreds = await secure.get(CREDS_KEY);
         if (rawCreds) { c = JSON.parse(rawCreds); setCreds(c); }
+        const rawG = await secure.get(GARMIN_KEY);
+        if (rawG) { const g = JSON.parse(rawG); setGconn(g); if (!saved?.lastGarmin || Date.now() - saved.lastGarmin > 30 * 60 * 1000) runGarmin(g); }
       } catch { /* start empty */ }
       loaded.current = true;
       setReady(true);
@@ -115,8 +135,13 @@ export function DataProvider({ children }) {
     // Every screen sees all your races, and race = the main one (next A race, else the next race).
     const races = allRaces(data), view = { ...data, races, race: mainRace(races, key(new Date())) };
 
+    // Garmin first, then intervals.icu on top where both have a value, then your own entries.
     const metrics = {};
-    for (const [d, m] of Object.entries(data.synced)) metrics[d] = { ...m };
+    for (const [d, m] of Object.entries(data.gsynced || {})) metrics[d] = { ...m };
+    for (const [d, m] of Object.entries(data.synced)) {
+      metrics[d] = { ...(metrics[d] || { date: d }) };
+      for (const [f, v] of Object.entries(m)) if (v != null) metrics[d][f] = v;
+    }
     for (const [d, m] of Object.entries(data.manual)) {
       metrics[d] = { ...(metrics[d] || { date: d }) };
       for (const [f, v] of Object.entries(m)) if (v != null) metrics[d][f] = v;
@@ -131,7 +156,16 @@ export function DataProvider({ children }) {
     }
     setRaceContext(races, r => predictedFinish(r, metrics, all, data.athlete), data.transitions || []);
     return {
-      ready, metrics, workouts: all, data: view, creds, sync, wxState,
+      ready, metrics, workouts: all, data: view, creds, sync, wxState, gconn, gsync,
+      syncGarmin: () => runGarmin(gconn),
+      // Check the line with the go-between before saving it.
+      connectGarmin: async text => {
+        const g = readConnection(text);
+        await garminStatus(g);
+        await secure.set(GARMIN_KEY, JSON.stringify(g)); setGconn(g);
+        return runGarmin(g);
+      },
+      disconnectGarmin: async () => { await secure.del(GARMIN_KEY); setGconn(null); update(() => ({ gsynced: {}, lastGarmin: null })); },
       refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
       setWeather: patch => { update(d => ({ weather: { ...(d.weather || EMPTY.weather), ...patch } })); if (patch.home) refreshWeather(patch.home, true, null); },
       setRace: race => update(() => ({ race })),
@@ -296,7 +330,7 @@ export function DataProvider({ children }) {
         } catch (e) { return { ok: false, error: e?.message || 'Sending failed.' }; }
       },
     };
-  }, [data, creds, ready, sync, update, runSync, wxState, refreshWeather, storage]);
+  }, [data, creds, ready, sync, update, runSync, wxState, refreshWeather, storage, gconn, gsync, runGarmin]);
 
   return createElement(Ctx.Provider, { value }, children);
 }
