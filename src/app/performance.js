@@ -1,9 +1,10 @@
 // PERFORMANCE: race readiness, fitness forecast, predicted race times, time in zones and your thresholds.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useData } from '../lib/store';
 import { addDays, fmtDay, key, parse, today } from '../lib/dates';
-import { racePlan, racePlanRequest } from '../lib/raceplan';
+import { goalHistory, predictedFinish, racePlan, racePlanRequest } from '../lib/raceplan';
+import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { copy } from '../lib/clipboard';
 import { COACH_URL } from '../lib/coachplan';
 import { RACES, RACE_GROUPS, bestOf, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
@@ -39,7 +40,7 @@ function RaceEditor({ race, onSave, onCancel, onDelete, first }) {
   const [f, setF] = useState({
     name: race?.name || '', date: race?.date || '', priority: race?.priority || (first ? 'A' : 'B'),
     kind: race?.kind && !RACES[race.kind]?.hidden ? race.kind : race?.kind === 'olympic' ? '5150' : race?.kind === 'half_ironman' ? '70.3' : race?.kind === 'ironman' ? '140.6' : race?.kind || '5150',
-    goal: race?.goal?.type || 'none', place: race?.goal?.place || 'Top half', gtime: race?.goal?.time ? fmtTime(race.goal.time) : '',
+    start: race?.start || '', goal: race?.goal?.type || 'none', place: race?.goal?.place || 'Top half', gtime: race?.goal?.time ? fmtTime(race.goal.time) : '',
   });
   const [err, setErr] = useState(null);
   const set = patch => setF(x => ({ ...x, ...patch }));
@@ -51,7 +52,9 @@ function RaceEditor({ race, onSave, onCancel, onDelete, first }) {
     if (f.goal === 'time' && !t) return setErr('Type your goal time as h:mm:ss, e.g. 2:45:00.');
     if (f.gtime.trim() && !t) return setErr('Type the time as h:mm:ss, e.g. 2:45:00.');
     const goal = f.goal === 'none' ? null : { type: f.goal, ...(f.goal === 'place' ? { place: f.place.trim() || 'Top half' } : {}), ...(f.goal !== 'finish' && t ? { time: t } : {}) };
-    onSave({ id: race?.id || Date.now().toString(36), name: f.name.trim(), date: d, kind: f.kind, priority: f.priority, goal });
+    const st = f.start.trim().replace('.', ':').replace(/^(\d):/, '0$1:');
+    if (st && !/^([01]\d|2[0-3]):[0-5]\d$/.test(st)) return setErr('Type the start time like 06:30.');
+    onSave({ id: race?.id || Date.now().toString(36), name: f.name.trim(), date: d, kind: f.kind, priority: f.priority, goal, start: st || null });
   };
   return (
     <Card>
@@ -65,6 +68,7 @@ function RaceEditor({ race, onSave, onCancel, onDelete, first }) {
       ))}
       <Field label="Race name (optional)" value={f.name} onChangeText={v => set({ name: v })} placeholder="e.g. ISUZU 5150 Nelson Mandela Bay" style={{ marginTop: 12, minWidth: 0 }} />
       <Field label="Date (year-month-day)" value={f.date} onChangeText={v => set({ date: v })} placeholder={key(addDays(new Date(), 70))} style={{ marginTop: 10, minWidth: 0 }} />
+      <Field label="Start time (optional, e.g. 06:30)" value={f.start} onChangeText={v => set({ start: v })} placeholder="06:30" style={{ marginTop: 10, minWidth: 0 }} />
       <Text style={{ color: C.mute, fontSize: 13, fontWeight: '600', marginTop: 12 }}>How important is it?</Text>
       <Row style={{ marginTop: 4 }}>{Object.entries(PRIORITY).map(([k, [l]]) => <Chip key={k} label={`${k}: ${l}`} on={f.priority === k} onPress={() => set({ priority: k })} />)}</Row>
       <Small style={{ marginTop: 4 }}>{PRIORITY[f.priority][1]}.</Small>
@@ -87,20 +91,47 @@ function RaceEditor({ race, onSave, onCancel, onDelete, first }) {
   );
 }
 
-// Your goal against the predicted finish.
+// Your goal against the predicted finish, with the last 12 weeks as a chart.
+function GoalChart({ hist, goal, w = 290 }) {
+  if (hist.length < 2) return null;
+  const H = 110, pad = 16, ts = [...hist.map(h => h.t), goal];
+  const lo = Math.min(...ts) * 0.99, hi = Math.max(...ts) * 1.01;
+  const X = i => 30 + (i / (hist.length - 1)) * (w - 40), Y = t => pad + ((t - lo) / (hi - lo)) * (H - 2 * pad); // faster (smaller) is lower
+  const d = hist.map((h, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(h.t).toFixed(1)}`).join(' ');
+  return (
+    <Svg width={w} height={H + 14} accessibilityLabel="Predicted finish over the last weeks against your goal">
+      <Line x1={30} x2={w - 10} y1={Y(goal)} y2={Y(goal)} stroke={C.go} strokeWidth={2} strokeDasharray="5,4" />
+      <SvgText x={w - 10} y={Y(goal) - 4} fontSize={10} fill={C.go} textAnchor="end">goal {fmtTime(goal)}</SvgText>
+      <Path d={d} stroke={C.coral} strokeWidth={2.5} fill="none" />
+      {hist.map((h, i) => <Circle key={h.k} cx={X(i)} cy={Y(h.t)} r={i === hist.length - 1 ? 4 : 2.5} fill={C.coral} />)}
+      <SvgText x={X(hist.length - 1)} y={Math.min(H + 2, Y(hist[hist.length - 1].t) + 16)} fontSize={10} fill={C.ink} textAnchor="end">{fmtTime(hist[hist.length - 1].t)}</SvgText>
+      <SvgText x={30} y={H + 12} fontSize={9} fill={C.mute}>{fmtDay(hist[0].k)}</SvgText>
+      <SvgText x={w - 10} y={H + 12} fontSize={9} fill={C.mute} textAnchor="end">now</SvgText>
+    </Svg>
+  );
+}
+
 function GoalLine({ race, predicted }) {
+  const { metrics, workouts, data } = useData();
+  const [cw, setCw] = useState(0);
   const g = goalText(race.goal);
+  const hist = useMemo(() => (race.goal?.time ? goalHistory(race, metrics, workouts, data.athlete) : []), [race, metrics, workouts, data.athlete]);
   if (!g) return null;
   const gap = goalGap(race.goal, predicted);
+  const first = hist[0], moved = first && predicted ? first.t - predicted : null;
   return (
-    <View style={{ marginTop: 10, backgroundColor: C.bg, borderRadius: 12, padding: 10 }}>
+    <View style={{ marginTop: 10, backgroundColor: C.bg, borderRadius: 12, padding: 10 }} onLayout={e => setCw(e.nativeEvent.layout.width)}>
       <Text style={{ fontWeight: '700', color: C.ink }}>Goal: {g}</Text>
       {gap != null ? (
         <Text style={{ color: gap > 0 ? C.mid : C.go, marginTop: 2, fontWeight: '600' }}>
           {gap > 0 ? `Predicted ${fmtTime(predicted)}: ${fmtTime(gap)} to find (${Math.round((gap / race.goal.time) * 100)}% faster needed).` : `Predicted ${fmtTime(predicted)}: on course, ${fmtTime(-gap)} inside your goal.`}
         </Text>
       ) : race.goal?.type === 'place' && !race.goal.time ? <Small style={{ marginTop: 2 }}>Add the time that got that placing last year (Edit) and Pulse will compare it with your predicted time.</Small>
-        : race.goal?.time && !predicted ? <Small style={{ marginTop: 2 }}>Pulse needs recent sessions in each sport to predict your time.</Small> : null}
+        : race.goal?.time && !predicted ? <Small style={{ marginTop: 2 }}>Pulse needs recent sessions in each sport of the race to predict your time.</Small> : null}
+      {race.goal?.time && hist.length > 1 && cw > 60 && (<>
+        <View style={{ marginTop: 8 }}><GoalChart hist={hist} goal={race.goal.time} w={cw - 20} /></View>
+        {moved != null && Math.abs(moved) * 60 >= 1 && <Small>{moved > 0 ? `${fmtTime(moved)} faster` : `${fmtTime(-moved)} slower`} than {Math.round((Date.parse(hist[hist.length - 1].k) - Date.parse(first.k)) / (7 * 86400000))} weeks ago. Higher on the chart is faster.</Small>}
+      </>)}
     </View>
   );
 }
@@ -113,7 +144,7 @@ function PriorityNote({ races }) {
   if (races.length < 2) return null;
   const ask = async () => {
     const main = data.race, rr = main ? raceReadiness(main, metrics, workouts, data.coachPlan) : null;
-    const text = priorityRequest(races, t, r => racePlan(r, metrics, workouts, data.athlete)?.total || null, rr ? `${rr.score}/100 (${rr.parts.map(p => `${p.key.toLowerCase()} ${p.score}`).join(', ')})` : '');
+    const text = priorityRequest(races, t, r => predictedFinish(r, metrics, workouts, data.athlete), rr ? `${rr.score}/100 (${rr.parts.map(p => `${p.key.toLowerCase()} ${p.score}`).join(', ')})` : '');
     try { await copy(text); setMsg('Copied. Opening Pulse Coach: paste it into the Coach chat.'); setTimeout(() => Linking.openURL(COACH_URL), 900); } catch { setMsg('Couldn’t copy here.'); }
   };
   return (
@@ -200,7 +231,7 @@ export default function Performance() {
   const race = races.find(r => r.id === shownId) || data.race;
   const [editing, setEditing] = useState(null); // a race id, 'new', or null
   const editRace = editing && editing !== 'new' ? races.find(r => r.id === editing) : null;
-  const goalPredicted = race ? racePlan(race, metrics, workouts, data.athlete)?.total : null;
+  const goalPredicted = race ? predictedFinish(race, metrics, workouts, data.athlete) : null;
   const [span, setSpan] = useState(28);
   const rr = race ? raceReadiness(race, metrics, workouts, data.coachPlan) : null;
   const fc = fitnessForecast(metrics, workouts, data.coachPlan, race?.date);

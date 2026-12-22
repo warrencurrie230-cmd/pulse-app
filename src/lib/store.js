@@ -14,12 +14,13 @@ import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
 import { garminEvents, readPlan, setRaceContext } from './coachplan';
-import { racePlan } from './raceplan';
+import { predictedFinish } from './raceplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
 import { fetchConditions, fetchSeaForecast } from './conditions';
 import { allRaces, mainRace } from './races';
+import { fetchHistory } from './totals';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -32,7 +33,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -118,7 +119,7 @@ export function DataProvider({ children }) {
       const e = energy(metrics, loads, d);
       if (e) { metrics[d].bb = e.score; metrics[d].bbEst = e.parts; }
     }
-    setRaceContext(races, r => racePlan(r, metrics, all, data.athlete)?.total || null);
+    setRaceContext(races, r => predictedFinish(r, metrics, all, data.athlete));
     return {
       ready, metrics, workouts: all, data: view, creds, sync, wxState,
       refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
@@ -126,6 +127,19 @@ export function DataProvider({ children }) {
       setRace: race => update(() => ({ race })),
       // Your races (more than one). race stays as the main one for older code.
       saveRace: r => update(d => ({ races: [...allRaces(d).filter(x => x.id !== r.id), r].sort((a, b) => a.date.localeCompare(b.date)) })),
+      // Distance and time totals from your whole history: everything the first time, then just this year and last.
+      loadTotals: async (force, onYear) => {
+        if (!creds) return { ok: false, error: 'Connect intervals.icu in Settings first.' };
+        const t = data.totals, fresh = t && Date.now() - t.at < 6 * 3600e3;
+        if (fresh && !force) return { ok: true };
+        try {
+          const full = !t || force === 'all';
+          const years = await fetchHistory(creds, { from: full ? null : new Date().getFullYear() - 1, onYear });
+          update(d => ({ totals: { years: full ? years : { ...(d.totals?.years || {}), ...years }, at: Date.now() } }));
+          return { ok: true };
+        } catch (e) { return { ok: false, error: e?.message || 'Couldn’t get your history.' }; }
+      },
+      toggleRaceItem: (raceId, item) => update(d => { const w = { ...(d.raceWeek || {}) }; w[raceId] = { ...(w[raceId] || {}), [item]: !w[raceId]?.[item] }; return { raceWeek: w }; }),
       deleteRace: id => update(d => ({ races: allRaces(d).filter(x => x.id !== id) })),
       // Reps and laps of one intervals.icu session, fetched once and kept.
       loadLaps: async (id, force, sport) => {

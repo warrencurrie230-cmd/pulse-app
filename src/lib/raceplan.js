@@ -13,7 +13,7 @@ function bikeIF(km, tri) {
 // How much slower the run is off the bike than fresh, by race.
 const offBike = km => (km >= 40 ? [0.1, 0.15] : km >= 20 ? [0.05, 0.08] : [0.03, 0.05]);
 
-export function racePlan(race, metrics, workouts, athlete) {
+export function racePlan(race, metrics, workouts, athlete, asOf) {
   const R = RACES[race?.kind];
   if (!R) return null;
   const tri = Object.keys(R.legs).length > 1;
@@ -22,7 +22,7 @@ export function racePlan(race, metrics, workouts, athlete) {
   const legs = [];
   let total = 0;
   if (R.legs.swim) {
-    const km = R.legs.swim, t = bestOf(predictAt(metrics, workouts, 'Swim', km));
+    const km = R.legs.swim, t = bestOf(predictAt(metrics, workouts, 'Swim', km, asOf ?? undefined));
     const time = t ? t * (tri ? 1.03 : 1) : null; if (time) total += time;
     legs.push({ sport: 'Swim', km, time, lines: [
       time ? `Aim for about ${mmss((time * 60) / (km * 10))} /100 m${tri ? ' (a touch easier than flat out, to save your legs and arms for the bike)' : ''}.` : 'Swim at a pace you could hold for the whole distance; ease into it for the first 200 m.',
@@ -31,7 +31,7 @@ export function racePlan(race, metrics, workouts, athlete) {
     ] });
   }
   if (R.legs.bike) {
-    const km = R.legs.bike, [a, b] = bikeIF(km, tri), t = bestOf(predictAt(metrics, workouts, 'Bike', km));
+    const km = R.legs.bike, [a, b] = bikeIF(km, tri), t = bestOf(predictAt(metrics, workouts, 'Bike', km, asOf ?? undefined));
     const time = t ? t * (tri ? 1.04 : 1) : null; if (time) total += time;
     legs.push({ sport: 'Bike', km, time, lines: [
       ftp ? `Hold ${Math.round(ftp * a)}–${Math.round(ftp * b)} W on average (${Math.round(a * 100)}–${Math.round(b * 100)}% of your ${ftp} W FTP).` : `Ride at ${a >= 0.85 ? 'zone 3–4' : 'zone 2–3'} heart rate. Pulse can give watts once intervals.icu has your FTP.`,
@@ -40,7 +40,7 @@ export function racePlan(race, metrics, workouts, athlete) {
     ] });
   }
   if (R.legs.run) {
-    const km = R.legs.run, fresh = bestOf(predictAt(metrics, workouts, 'Run', km));
+    const km = R.legs.run, fresh = bestOf(predictAt(metrics, workouts, 'Run', km, asOf ?? undefined));
     const [s1, s2] = tri ? offBike(km) : [0, 0];
     const time = fresh ? fresh * (1 + (s1 + s2) / 2) : null; if (time) total += time;
     const pace = m => mmss((m * 60) / km);
@@ -76,7 +76,7 @@ export function racePlan(race, metrics, workouts, athlete) {
     : R.legs.run ? ['Race shoes you’ve run in, race number and pins or belt', 'Watch charged with the race pace set', 'Gels and drinks you’ve tested', 'Anti-chafe, cap or sunglasses, warm layer for the start']
     : R.legs.bike ? ['Bike checked: tyres, brakes, gears', 'Bottles, spare tube, pump or CO2, tools', 'Helmet, shoes, sunglasses, layers for the weather', 'Gels, bars and drinks for the ride']
     : ['Wetsuit if allowed and the water is cool, goggles ×2 (clear and tinted)', 'Swim cap (often given), anti-chafe for the neck', 'Warm clothes for after, something to drink'];
-  return { R, tri, ftp, legs, total: total || null, fuel, week, kit };
+  return { R, tri, ftp, legs, total: total || null, complete: legs.every(l => l.time), fuel, week, kit };
 }
 
 const km2transition = bikeKm => (bikeKm >= 150 ? 15 : bikeKm >= 80 ? 8 : 5); // minutes for both transitions
@@ -96,4 +96,21 @@ export function racePlanRequest(race, plan) {
   if (plan.ftp) L.push(`FTP ${plan.ftp} W.`);
   L.push('Please write my full race plan: pacing for each leg (and transitions), a fuelling plan by the hour with products that fit my allergies and diet, race week training and food, and anything I should practise in training before then.');
   return L.join('\n');
+}
+
+// Predicted finish (all legs, transitions included) as it stood on a date. Null if a leg has no prediction.
+export function predictedFinish(race, metrics, workouts, athlete, asOf) {
+  const p = racePlan(race, metrics, workouts, athlete, asOf);
+  return p?.complete && p.total ? p.total : null;
+}
+// Week by week for the last `weeks` weeks: [{ k (date), t (minutes) }], oldest first.
+export function goalHistory(race, metrics, workouts, athlete, weeks = 12) {
+  const out = [], now = new Date();
+  for (let i = weeks; i >= 0; i--) {
+    const d = new Date(now); d.setDate(d.getDate() - i * 7);
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const t = predictedFinish(race, metrics, workouts, athlete, k);
+    if (t) out.push({ k, t });
+  }
+  return out;
 }

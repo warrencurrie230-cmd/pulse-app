@@ -6,6 +6,8 @@ import { compareSession, matchFor, plannedFor } from './compliance';
 import { sportOf } from './coachplan';
 import { brickRide, isOpenWater } from './bricks';
 import { niggleWeek } from './niggles';
+import { predictedFinish } from './raceplan';
+import { goalText } from './races';
 import { RACES, fmtTime, intensitySplit, predictionChanges, raceReadiness } from './performance';
 
 const avg = xs => { const v = xs.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -22,7 +24,7 @@ function recovery(metrics, days) {
 }
 
 // offset 0 = this week, -1 = last week, and so on.
-export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, checkins = [], race = null, niggles = {} }, offset = 0) {
+export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, checkins = [], race = null, niggles = {}, athlete = null }, offset = 0) {
   const days = weekDays(offset), prev = weekDays(offset - 1), t = key(new Date());
   const from = days[0], to = days[6];
   const list = workouts.filter(w => w.date >= from && w.date <= to);
@@ -91,6 +93,9 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
   const preds = predictionChanges(metrics, workouts, end, key(addDays(new Date(from + 'T12:00'), -1)), race);
   // Race readiness, for this week only (it's worked out for today).
   const rr = offset === 0 && race && RACES[race.kind] && race.date >= t ? raceReadiness(race, metrics, workouts, plan) : null;
+  // Your race goal: predicted finish at the end of this week against the week before.
+  const gt = race?.goal?.time && race.date >= t ? race.goal.time : null;
+  const goal = gt ? { time: gt, text: goalText(race.goal), now: predictedFinish(race, metrics, workouts, athlete, end), before: predictedFinish(race, metrics, workouts, athlete, key(addDays(new Date(from + 'T12:00'), -1))) } : null;
 
   // Plain-English highlights
   const notes = [];
@@ -114,6 +119,6 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
     load: Math.round(days.reduce((s, d) => s + (loads[d] || 0), 0)), volume: Math.round(volume), byType, prs, planned: planned.length, hit,
     rec, before, weight: wNow ?? null,
     food: { days: fed.length, kcal: kcal && Math.round(kcal), protein: protein && Math.round(protein), kcalTarget: kcalTarget && Math.round(kcalTarget), proteinTarget: proteinTarget && Math.round(proteinTarget) },
-    notes, match, bySport, split, rated, coach, preds, rr, race, bricks, openWater, aches,
+    notes, match, bySport, split, rated, coach, preds, rr, race, goal, bricks, openWater, aches,
   };
 }

@@ -50,7 +50,7 @@ function CoachAnalysis({ c, current }) {
 export function WeeklyReport() {
   const { metrics, workouts, data } = useData();
   const [off, setOff] = useState(0);
-  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food, reviews: data.coachReviews || {}, checkins: data.checkins || [], race: data.race, niggles: data.niggles }, off);
+  const r = weekReport({ metrics, workouts, plan: data.coachPlan, food: data.food, reviews: data.coachReviews || {}, checkins: data.checkins || [], race: data.race, niggles: data.niggles, athlete: data.athlete }, off);
   const types = Object.entries(r.byType).map(([t, n]) => `${n} ${t}`).join(' · ');
 
   return (
@@ -119,6 +119,15 @@ export function WeeklyReport() {
             </Row>
             <Small>{fmtDay(r.race.date)} · {r.rr.daysTo} days to go ›</Small>
           </Pressable>
+        )}
+        {r.goal?.now && (
+          <View style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={{ color: C.ink }}>Goal: {r.goal.text}</Text>
+              <Text style={{ color: r.goal.now <= r.goal.time ? C.go : C.ink, fontWeight: '800' }}>{r.goal.now <= r.goal.time ? 'on course' : `${fmtTime(r.goal.now - r.goal.time)} to find`}</Text>
+            </Row>
+            {r.goal.before && Math.abs(r.goal.before - r.goal.now) * 60 >= 1 && <Small>{r.goal.before > r.goal.now ? `${fmtTime(r.goal.before - r.goal.now)} closer than last week` : `${fmtTime(r.goal.now - r.goal.before)} further than last week`} (predicted {fmtTime(r.goal.now)})</Small>}
+          </View>
         )}
         {r.preds.map(x => {
           const d = x.before ? x.before - x.now : 0; // minutes faster

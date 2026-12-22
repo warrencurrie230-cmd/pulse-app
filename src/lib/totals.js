@@ -1,0 +1,67 @@
+// Distance and time for each sport: all time and year by year, from your whole intervals.icu history.
+import { getPath } from './intervals';
+
+export const DISCIPLINES = ['Swim', 'Bike', 'Run'];
+// intervals.icu activity types for each sport.
+export function discipline(type) {
+  const t = String(type || '');
+  if (/swim/i.test(t)) return 'Swim';
+  if (/ride|cycl|bike|velomobile|handcycle/i.test(t) && !/ebike|e-bike|ebikeride/i.test(t)) return 'Bike';
+  if (/run/i.test(t)) return 'Run';
+  return null;
+}
+const indoor = t => /virtual|indoor|trainer/i.test(String(t || ''));
+
+const blank = () => ({ n: 0, km: 0, secs: 0, elev: 0, inN: 0, inKm: 0, inSecs: 0, longest: 0 });
+
+// Adds one year of raw intervals.icu activities into { Swim, Bike, Run } totals. hidden: activities
+// intervals.icu can't share (e.g. ones it got from Strava), which come without distance or time.
+export function sumYear(list) {
+  const out = { Swim: blank(), Bike: blank(), Run: blank() };
+  let hidden = 0;
+  for (const a of list || []) {
+    const sp = discipline(a.type);
+    if (!a.type || (a.distance == null && a.moving_time == null && a.elapsed_time == null)) { hidden++; continue; }
+    if (!sp) continue;
+    const km = (+a.distance || 0) / 1000, secs = +a.moving_time || +a.elapsed_time || 0, o = out[sp];
+    o.n++; o.km += km; o.secs += secs; o.elev += +a.total_elevation_gain || 0; o.longest = Math.max(o.longest, km);
+    if (indoor(a.type)) { o.inN++; o.inKm += km; o.inSecs += secs; }
+  }
+  return { sports: out, hidden };
+}
+
+// Every year back from this one, until two empty years in a row (or 2000). onYear(year) reports progress.
+export async function fetchHistory(creds, { from, onYear } = {}) {
+  const now = new Date().getFullYear(), years = {};
+  let empty = 0;
+  for (let y = now; y >= 2000; y--) {
+    if (from && y < from) break;
+    onYear?.(y);
+    const list = await getPath(`/activities?oldest=${y}-01-01&newest=${y}-12-31`, creds);
+    const s = sumYear(list);
+    const any = (list || []).length > 0;
+    if (any) { years[y] = s; empty = 0; } else if (!from && ++empty >= 2) break;
+  }
+  return years;
+}
+
+// All years added together.
+export function allTime(years) {
+  const out = { Swim: blank(), Bike: blank(), Run: blank() };
+  let hidden = 0;
+  for (const y of Object.values(years || {})) {
+    hidden += y.hidden || 0;
+    for (const sp of DISCIPLINES) for (const k of Object.keys(out[sp])) out[sp][k] = k === 'longest' ? Math.max(out[sp][k], y.sports[sp][k]) : out[sp][k] + y.sports[sp][k];
+  }
+  return { sports: out, hidden };
+}
+
+// Average pace or speed: "1:58 /100 m", "5:12 /km", "27.2 km/h".
+export function avgPace(sp, km, secs) {
+  if (!km || !secs) return '–';
+  if (sp === 'Bike') return `${((km / secs) * 3600).toFixed(1)} km/h`;
+  const per = sp === 'Swim' ? secs / (km * 10) : secs / km;
+  return `${Math.floor(per / 60)}:${String(Math.round(per % 60)).padStart(2, '0')} ${sp === 'Swim' ? '/100 m' : '/km'}`;
+}
+export const hours = secs => { const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60); return h ? `${h.toLocaleString()} h ${m} min` : `${m} min`; };
+export const kmText = (sp, km) => (sp === 'Swim' && km < 10 ? `${Math.round(km * 1000).toLocaleString()} m` : `${(Math.round(km * 10) / 10).toLocaleString()} km`);

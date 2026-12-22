@@ -48,6 +48,11 @@ export default function Progress() {
         <Text style={{ color: '#fff', marginTop: 10, fontWeight: '600' }}>Zones, predicted race times and fitness forecast ›</Text>
       </Pressable>
 
+      <Pressable onPress={() => router.push('/totals')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 16, marginTop: 10 }}>
+        <Text style={{ color: C.ink, fontWeight: '700' }}>Distance and time ›</Text>
+        <Small>Swim, bike and run totals with average pace and speed: all time and year by year.</Small>
+      </Pressable>
+
       <Pressable onPress={() => router.push('/trends')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 16, marginTop: 10 }}>
         <Text style={{ color: C.ink, fontWeight: '700' }}>Long-term progress ›</Text>
         <Small>Fitness, VO2 max, FTP, threshold pace, predicted times, weight and hours over 3–12 months.</Small>

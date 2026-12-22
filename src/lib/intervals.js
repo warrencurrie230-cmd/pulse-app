@@ -36,6 +36,7 @@ async function call(method, path, { athleteId, apiKey }, body) {
   return t ? JSON.parse(t) : null;
 }
 const get = (path, creds) => call('GET', path, creds);
+export const getPath = get;
 
 // Puts workouts on your intervals.icu calendar, first removing the ones Pulse sent before for the same days
 // (oldIds: their intervals.icu ids). Returns { date: new id }.

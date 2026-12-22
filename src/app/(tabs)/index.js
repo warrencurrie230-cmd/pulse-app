@@ -1,4 +1,5 @@
 // TODAY: readiness, today's numbers, today's session and daily habits.
+import { AfterRace, RaceWeek } from '../../components/RaceWeek';
 import { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
@@ -138,6 +139,8 @@ export default function Today() {
           <Small>{backupDue(data)} Tap to save a backup to iCloud Drive ›</Small>
         </Pressable>
       )}
+      <RaceWeek race={data.race} today={k} />
+      <AfterRace races={data.races} today={k} />
       {data.race && data.race.date >= k && <RaceCard race={data.race} rr={raceReadiness(data.race, metrics, workouts, data.coachPlan)} />}
       {(() => {
         // Your latest session from today or yesterday that you haven't reviewed yet.
