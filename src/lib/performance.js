@@ -256,3 +256,7 @@ export function raceReadiness(race, metrics, workouts, plan) {
   const legs = ['swim', 'bike', 'run'].filter(sp => R.legs[sp]).map(sp => ({ sport: LEG[sp], km: R.legs[sp], label: kmLabel(R.legs[sp]), time: bestOf(predictAt(metrics, workouts, LEG[sp], R.legs[sp])) }));
   return { R, daysTo, score, parts, onDay, tip, legs, lvl: score >= 75 ? 'go' : score >= 50 ? 'mid' : 'low' };
 }
+
+// Cadence for each sport: what it's called, its unit and believable limits.
+export const CAD = { Bike: ['Cadence', 'rpm', 40, 140, '88'], Run: ['Cadence', 'steps/min', 120, 230, '172'], Swim: ['Stroke rate', 'strokes/min', 15, 80, '32'] };
+export const cadText = r => (r.cad ? `${CAD[r.sport]?.[0].toLowerCase() || 'cadence'} ${r.cad} ${CAD[r.sport]?.[1] || ''}`.trim() : '');
