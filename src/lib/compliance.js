@@ -3,6 +3,7 @@
 // How Pulse links them: your watch → Garmin Connect → intervals.icu → Pulse (on sync).
 // A finished session is matched to the plan by DATE and SPORT: a ride on a planned bike day, and so on.
 // If you did two sessions of that sport that day, the one closest to the planned length is used.
+// You can also link a session to a planned one by hand (or mark it extra); that always wins.
 import { addDays, key, parse, today } from './dates';
 import { autoSteps, planDay, sportOf } from './coachplan';
 import { plannedLoad } from './performance';
@@ -110,24 +111,51 @@ export function compareSession(pd, w) {
   return { score, lvl, rows, zones, lifts, summary, planned: pd };
 }
 
+// Links you set by hand: { workoutId: 'YYYY-MM-DD' (the planned day it belongs to) | 'none' (extra) }.
+// Set by the store, so every plan-vs-actual check follows them.
+let LINKS = {};
+export function setLinks(l) { LINKS = l || {}; }
+export const linkOf = id => LINKS[id];
+
 // The finished session that belongs to a planned day (or null).
+// A session you linked to this day wins. Otherwise Pulse picks by date and sport, skipping
+// sessions you linked elsewhere or marked as extra.
 export function matchFor(pd, workouts) {
   if (!pd || pd.type === 'rest') return null;
-  const same = workouts.filter(w => w.date === pd.date);
-  const sport = same.filter(w => sameSport(pd, w));
-  const pool = sport.length ? sport : [];
+  const linked = workouts.find(w => LINKS[w.id] === pd.date);
+  if (linked) return linked;
+  const same = workouts.filter(w => w.date === pd.date && !LINKS[w.id]);
+  const pool = same.filter(w => sameSport(pd, w));
   if (!pool.length) return null;
   return pool.slice().sort((a, b) => Math.abs((a.min || 0) - pd.min) - Math.abs((b.min || 0) - pd.min))[0];
 }
 
 // The planned day a finished session belongs to (or null if it was extra).
 export function plannedFor(plan, w, workouts) {
+  const l = LINKS[w.id];
+  if (l === 'none') return null;
+  if (l) { const d = plan ? planDay(plan, l) : null; return d && d.type !== 'rest' ? d : null; }
   const pd = plan ? planDay(plan, w.date) : null;
   if (!pd || pd.type === 'rest') return null;
   const m = matchFor(pd, workouts);
-  // Matched: this is the planned session. Another session matched: this one was extra.
+  // Matched: this is the planned session. Another session matched (or was linked here): this one was extra.
   // Nothing of that sport that day: compare anyway, so a swap (e.g. a run instead of a ride) shows up.
   return m ? (m.id === w.id ? pd : null) : pd;
+}
+
+// Planned sessions near a finished one, for linking by hand: up to `days` either side, not rest days.
+export function linkChoices(plan, w, days = 7) {
+  if (!plan) return [];
+  const lo = key(addDays(parse(w.date), -days)), hi = key(addDays(parse(w.date), days));
+  return plan.days.filter(d => d.type !== 'rest' && d.date >= lo && d.date <= hi)
+    .sort((a, b) => Math.abs(parse(a.date) - parse(w.date)) - Math.abs(parse(b.date) - parse(w.date)));
+}
+
+// Finished sessions near a planned day that could be linked to it.
+export function sessionChoices(pd, workouts, days = 3) {
+  const lo = key(addDays(parse(pd.date), -days)), hi = key(addDays(parse(pd.date), days));
+  return workouts.filter(w => w.date >= lo && w.date <= hi)
+    .sort((a, b) => Math.abs(parse(a.date) - parse(pd.date)) - Math.abs(parse(b.date) - parse(pd.date)));
 }
 
 // Monday–Sunday: what was planned, what was done, and how well it matched.

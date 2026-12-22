@@ -10,6 +10,7 @@ import { addDays, dow, fmtDay, key, today } from '../../lib/dates';
 import { Button, C, H2, H3, Row, Screen, Small } from '../../components/ui';
 import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 import { PlanVsActual } from '../../components/PlanVsActual';
+import { DayLink } from '../../components/PlanLink';
 import { weekStatus } from '../../lib/compliance';
 
 const DOT = { strength: C.coral, cardio: C.go, mobility: C.mid };
@@ -24,7 +25,7 @@ function Option({ on, title, desc, onPress }) {
 }
 
 export default function Train() {
-  const { data, metrics, workouts, setPlan } = useData();
+  const { data, metrics, workouts, setPlan, linkSession } = useData();
   const td = dow(new Date());
   const [sel, setSel] = useState(td);
   const cp = data.coachPlan;
@@ -82,6 +83,7 @@ export default function Train() {
         {st?.status === 'missed' && <Text style={{ color: C.low, fontWeight: '700', marginBottom: 8 }}>✗ No {st.pd.type === 'sport' ? '' : st.pd.type + ' '}session found for this day. If you did it, sync in Log; it may be a different sport or date in intervals.icu.</Text>}
         <WorkoutCard id={day.id} t={day.t} r={sel === td ? readiness(metrics, today()) : null} k={day.k} workouts={workouts} note={coachNote(day)} />
       </>)}
+      {st?.pd && st.pd.type !== 'rest' && day.k <= today() && <DayLink pd={st.pd} match={st.w} workouts={workouts} onLink={linkSession} />}
       {ws && ws.extras.filter(x => x.date === day.k).map(x => (
         <Button key={x.id} kind="ghost" title={`Extra: ${x.name} · review`} style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => router.push(`/review/${x.id}`)} />
       ))}

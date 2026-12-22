@@ -16,6 +16,7 @@ import { energy, loadByDay } from './coach';
 import { garminEvents, readPlan } from './coachplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
+import { setLinks } from './compliance';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -28,7 +29,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [] };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -96,6 +97,7 @@ export function DataProvider({ children }) {
     // Race results and today's FTP feed every race-time prediction.
     const ftpNow = data.athlete?.bike?.ftp || [...data.activities].sort((a, b) => b.date.localeCompare(a.date)).find(a => a.ftp)?.ftp || null;
     setPerfContext({ results: data.results || [], ftp: ftpNow });
+    setLinks(data.links);
     const metrics = {};
     for (const [d, m] of Object.entries(data.synced)) metrics[d] = { ...m };
     for (const [d, m] of Object.entries(data.manual)) {
@@ -159,6 +161,13 @@ export function DataProvider({ children }) {
       saveWorkout: w => update(d => ({ workouts: [...d.workouts.filter(x => x.id !== w.id), w] })),
       deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),
       setPlan: plan => update(d => ({ settings: { ...d.settings, plan } })),
+      // Link a finished session to a planned day by hand: date, 'none' (extra), or null (let Pulse decide).
+      linkSession: (id, to) => update(d => {
+        const l = { ...(d.links || {}) };
+        if (to && to !== 'none') for (const k of Object.keys(l)) if (l[k] === to) delete l[k]; // one session per planned day
+        if (to) l[id] = to; else delete l[id];
+        return { links: l };
+      }),
       // Your own race results, used for race-time predictions.
       saveResult: r => update(d => ({ results: [...(d.results || []).filter(x => x.id !== r.id), r].sort((a, b) => b.date.localeCompare(a.date)) })),
       deleteResult: id => update(d => ({ results: (d.results || []).filter(x => x.id !== id) })),
@@ -167,7 +176,7 @@ export function DataProvider({ children }) {
       // Move a planned session to another day (swaps with what's there). Remembered so the coach is told.
       moveSession: (from, to) => {
         const r = moveSession(data.coachPlan, from, to);
-        update(d => ({ coachPlan: r.plan, moves: [...(d.moves || []), r.move].slice(-40) }));
+        update(d => ({ coachPlan: r.plan, moves: [...(d.moves || []), r.move].slice(-40), links: Object.fromEntries(Object.entries(d.links || {}).map(([k, v]) => [k, v === from ? to : v === to ? from : v])) }));
         return r.move;
       },
       // Reads the pasted plan; throws an Error with a readable message if it isn't one.

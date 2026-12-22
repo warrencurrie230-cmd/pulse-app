@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useData } from '../lib/store';
 import { monthGrid, moveText } from '../lib/calendar';
 import { planDay, sportOf } from '../lib/coachplan';
-import { weekStatus } from '../lib/compliance';
+import { matchFor, weekStatus } from '../lib/compliance';
+import { DayLink } from '../components/PlanLink';
 import { addDays, fmtDay, key, today } from '../lib/dates';
 import { Button, C, Card, H2, Row, Small } from '../components/ui';
 
@@ -40,7 +41,7 @@ function Cell({ c, info, sel, target, onPress }) {
 }
 
 export default function Calendar() {
-  const { data, workouts, moveSession, sendToGarmin, creds } = useData();
+  const { data, workouts, moveSession, sendToGarmin, creds, linkSession } = useData();
   const params = useLocalSearchParams();
   const cp = data.settings.plan === 'coach' ? data.coachPlan : null;
   const [month, setMonth] = useState(0);
@@ -144,6 +145,7 @@ export default function Calendar() {
               <Text style={{ color: C.ink }}>✓ {w.name} · {w.min ?? '?'} min <Text style={{ color: C.coral }}>Review ›</Text></Text>
             </Pressable>
           ))}
+          {cp && day.pd && sel <= t && <DayLink pd={day.pd} match={matchFor(day.pd, workouts)} workouts={workouts} onLink={linkSession} />}
           {canMoveFrom(sel) && <Button kind="ghost" title="Move to another day" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => { setMsg(null); setGm(null); setMoving(sel); }} />}
         </Card>
       </>)}

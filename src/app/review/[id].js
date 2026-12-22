@@ -11,6 +11,7 @@ import { fmtDay } from '../../lib/dates';
 import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
+import { SessionLink } from '../../components/PlanLink';
 import { LapsCard } from '../../components/Laps';
 import { techParts } from '../../lib/laps';
 import { SessionCharts } from '../../components/SessionCharts';
@@ -57,7 +58,7 @@ const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately h
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams } = useData();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -110,8 +111,9 @@ export default function Review() {
 
       {cr && <CoachReview r={cr} />}
 
+      <SessionLink w={w} plan={data.coachPlan} pd={pd} workouts={workouts} onLink={linkSession} />
       {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
-      {!cmp && data.coachPlan && <Small style={{ marginTop: 12 }}>Not matched to a planned session: counted as extra training.</Small>}
+
 
       {w.source === 'intervals' && w.type !== 'strength' && (streams?.st || !streams) && (<>
         <H2>Through the session</H2>

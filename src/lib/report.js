@@ -2,7 +2,7 @@
 import { addDays, dow, key } from './dates';
 import { loadByDay, readiness } from './coach';
 import { targets, totals } from './nutrition';
-import { compareSession, plannedFor } from './compliance';
+import { compareSession, matchFor, plannedFor } from './compliance';
 import { sportOf } from './coachplan';
 import { brickRide, isOpenWater } from './bricks';
 import { niggleWeek } from './niggles';
@@ -41,7 +41,7 @@ export function weekReport({ metrics, workouts, plan, food = {}, reviews = {}, c
   }
   const prs = Object.entries(pr).map(([e, w]) => `${e} ${w} kg`);
   const planned = plan ? plan.days.filter(d => d.date >= from && d.date <= to && d.date <= t && d.type !== 'rest') : [];
-  const hit = planned.filter(d => list.some(w => w.date === d.date)).length;
+  const hit = planned.filter(d => matchFor(d, workouts)).length;
 
   // Recovery, compared with the week before
   const rec = recovery(metrics, days), before = recovery(metrics, prev);

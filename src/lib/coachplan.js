@@ -6,7 +6,7 @@ import { addDays, key, parse } from './dates';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 import { RACES, bestOf, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals } from './performance';
-import { compareSession, plannedFor } from './compliance';
+import { compareSession, matchFor, plannedFor } from './compliance';
 import { repNotes, techParts } from './laps';
 import { brickRide, isOpenWater } from './bricks';
 import { niggleLines } from './niggles';
@@ -241,7 +241,7 @@ function weekLines(metrics, workouts, plan, food, now, race) {
     const scores = ws.map(w => { const pd = plan ? plannedFor(plan, w, workouts) : null; return pd ? compareSession(pd, w)?.score : null; }).filter(x => x != null);
     const eaten = ks.filter(k => food[k]?.length).map(k => food[k].reduce((a, e) => ({ kcal: a.kcal + (+e.kcal || 0), protein: a.protein + (+e.protein || 0) }), { kcal: 0, protein: 0 }));
     return {
-      done: ws.length, planned: planned.length, hit: planned.filter(d => ws.some(w => w.date === d.date)).length,
+      done: ws.length, planned: planned.length, hit: planned.filter(d => matchFor(d, ws)).length,
       match: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
       hours: ws.reduce((a, w) => a + (w.min || 0), 0) / 60, load: ws.reduce((a, w) => a + (w.load || 0), 0),
       weight: avg(ks, k => metrics[k]?.weight), sleep: avg(ks, k => metrics[k]?.sleep), hrv: avg(ks, k => metrics[k]?.hrv), rhr: avg(ks, k => metrics[k]?.rhr),
@@ -317,9 +317,9 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
   if (!recent.length) lines.push('(none)');
   if (plan) {
     const past = plan.days.filter(d => d.date >= from && d.date < key(now) && d.type !== 'rest');
-    const hit = past.filter(d => recent.some(w => w.date === d.date)).length;
+    const hit = past.filter(d => matchFor(d, recent)).length;
     lines.push('', `Plan "${plan.name}" (${plan.start} to ${plan.end}): ` + (past.length ? `${hit} of ${past.length} planned sessions so far had a session logged that day.` : 'no planned sessions have passed yet.'));
-    const missed = past.filter(d => !recent.some(w => w.date === d.date)).map(d => `${d.date} ${d.title}`);
+    const missed = past.filter(d => !matchFor(d, recent)).map(d => `${d.date} ${d.title}`);
     if (missed.length) lines.push('Missed: ' + missed.join('; '));
   }
   return lines.join('\n');
