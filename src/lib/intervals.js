@@ -77,16 +77,29 @@ export function mapLaps(j, sport) {
 // Returns { t: [minutes], hr, v (m/s), w, cad } with null where the watch recorded nothing.
 export async function getStreams(creds, id) {
   const raw = String(id).replace(/^icu-/, '');
-  const j = await get(`/activity/${encodeURIComponent(raw)}/streams?types=time,heartrate,velocity_smooth,watts,cadence,distance`, creds);
+  const j = await get(`/activity/${encodeURIComponent(raw)}/streams?types=time,heartrate,velocity_smooth,watts,cadence,distance,latlng`, creds);
   return mapStreams(j);
+}
+// The GPS track as [[lat, lng], …], at most `max` points. intervals.icu sends latitudes in "data" and
+// longitudes in "data2"; some versions send [lat, lng] pairs. Points at 0,0 (no signal) are dropped.
+export function mapRoute(list, max = 800) {
+  const s = list.find(x => x && x.type === 'latlng');
+  if (!s || !Array.isArray(s.data)) return [];
+  let pts = Array.isArray(s.data2) ? s.data.map((lat, i) => [lat, s.data2[i]]) : s.data.filter(Array.isArray).map(p => [p[0], p[1]]);
+  pts = pts.filter(([a, b]) => a != null && b != null && !isNaN(+a) && !isNaN(+b) && !(+a === 0 && +b === 0) && Math.abs(+a) <= 90 && Math.abs(+b) <= 180)
+    .map(([a, b]) => [Math.round(+a * 1e5) / 1e5, Math.round(+b * 1e5) / 1e5]);
+  if (pts.length <= max) return pts;
+  const step = (pts.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => pts[Math.round(i * step)]);
 }
 export function mapStreams(j) {
   const list = Array.isArray(j) ? j : j && typeof j === 'object' ? Object.entries(j).map(([type, data]) => ({ type, data })) : [];
+  const route = mapRoute(list);
   const by = {};
   for (const s of list) if (s && s.type && Array.isArray(s.data)) by[s.type] = s.data;
   const time = by.time;
   const len = time?.length || by.heartrate?.length || by.velocity_smooth?.length || by.watts?.length || 0;
-  if (!len) return null;
+  if (!len) return route.length ? { route } : null;
   const n = Math.min(300, len), step = len / n, out = { t: [], hr: [], v: [], w: [], cad: [] };
   const mean = (arr, a, b) => { if (!arr) return null; let s2 = 0, c = 0; for (let i = a; i < b; i++) { const x = +arr[i]; if (arr[i] != null && !isNaN(x)) { s2 += x; c++; } } return c ? s2 / c : null; };
   for (let k = 0; k < n; k++) {
@@ -96,6 +109,7 @@ export function mapStreams(j) {
     out.hr.push(r(mean(by.heartrate, a, b))); out.v.push(r(mean(by.velocity_smooth, a, b))); out.w.push(r(mean(by.watts, a, b))); out.cad.push(r(mean(by.cadence, a, b)));
   }
   for (const k of ['hr', 'v', 'w', 'cad']) if (!out[k].some(x => x)) out[k] = null;
+  out.route = route;
   return out;
 }
 

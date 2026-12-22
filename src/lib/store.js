@@ -140,11 +140,12 @@ export function DataProvider({ children }) {
       restoreBackup: saved => setData({ ...EMPTY, ...saved, lastBackup: Date.now() }),
       // Heart rate, pace and power through one session, fetched once. Only the 40 most recent sessions are kept.
       loadStreams: async (id, force) => {
-        if (!creds || !String(id).startsWith('icu-') || lapsBusy.has('s' + id) || (!force && data.streams?.[id])) return;
+        const have = data.streams?.[id];
+        if (!creds || !String(id).startsWith('icu-') || lapsBusy.has('s' + id) || (!force && have && (!have.st || have.st.route !== undefined || have.err))) return;
         lapsBusy.add('s' + id);
         try {
           const st = await getStreams(creds, id);
-          update(d => { const all = { ...(d.streams || {}), [id]: { st, t: Date.now() } }; const keep = Object.entries(all).sort((a, b) => b[1].t - a[1].t).slice(0, 40); return { streams: Object.fromEntries(keep) }; });
+          update(d => { const all = { ...(d.streams || {}), [id]: { st, t: Date.now() } }; const keep = Object.entries(all).sort((a, b) => b[1].t - a[1].t).slice(0, 30); return { streams: Object.fromEntries(keep) }; });
         } catch (e) { update(d => ({ streams: { ...(d.streams || {}), [id]: { st: null, t: Date.now(), err: e.message } } })); }
         finally { lapsBusy.delete('s' + id); }
       },

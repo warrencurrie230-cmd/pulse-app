@@ -12,6 +12,7 @@ import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { SessionLink } from '../../components/PlanLink';
+import { RouteMap } from '../../components/RouteMap';
 import { LapsCard } from '../../components/Laps';
 import { techParts } from '../../lib/laps';
 import { SessionCharts } from '../../components/SessionCharts';
@@ -115,10 +116,15 @@ export default function Review() {
       {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
 
 
+      {streams?.st?.route?.length > 1 && (<>
+        <H2>Route</H2>
+        <Card><RouteMap route={streams.st.route} /></Card>
+      </>)}
+
       {w.source === 'intervals' && w.type !== 'strength' && (streams?.st || !streams) && (<>
         <H2>Through the session</H2>
         <Card>
-          {streams?.st ? <SessionCharts st={streams.st} sport={sportOf(w)} /> : <Small>{creds ? 'Getting the session data from intervals.icu…' : 'Connect intervals.icu to see heart rate, pace and power through the session.'}</Small>}
+          {streams?.st?.t ? <SessionCharts st={streams.st} sport={sportOf(w)} /> : streams?.st ? <Small>No heart rate, pace or power through this session.</Small> : <Small>{creds ? 'Getting the session data from intervals.icu…' : 'Connect intervals.icu to see heart rate, pace and power through the session.'}</Small>}
           {drift && (
             <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line }}>
               <Row style={{ justifyContent: 'space-between' }}>
