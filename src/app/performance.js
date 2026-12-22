@@ -10,7 +10,7 @@ import { RACES, RACE_GROUPS, bestOf, fitnessForecast, fmtTime, intensitySplit, p
 import { FitnessChart, ZoneBar } from '../components/Performance';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
 import { RaceResults, readTime } from '../components/RaceResults';
-import { PLACES, PRIORITY, goalGap, goalText, upcoming } from '../lib/races';
+import { PLACES, PRIORITY, goalGap, goalText, priorityCheck, priorityRequest, upcoming } from '../lib/races';
 
 // Under a predicted time: which of your own results it comes from.
 function FromResult({ res, time }) {
@@ -105,6 +105,29 @@ function GoalLine({ race, predicted }) {
   );
 }
 
+// More than one A race: say what that means and offer to talk it through with the coach.
+function PriorityNote({ races }) {
+  const { metrics, workouts, data } = useData();
+  const [msg, setMsg] = useState(null);
+  const t = today(), pc = priorityCheck(races, t);
+  if (races.length < 2) return null;
+  const ask = async () => {
+    const main = data.race, rr = main ? raceReadiness(main, metrics, workouts, data.coachPlan) : null;
+    const text = priorityRequest(races, t, r => racePlan(r, metrics, workouts, data.athlete)?.total || null, rr ? `${rr.score}/100 (${rr.parts.map(p => `${p.key.toLowerCase()} ${p.score}`).join(', ')})` : '');
+    try { await copy(text); setMsg('Copied. Opening Pulse Coach: paste it into the Coach chat.'); setTimeout(() => Linking.openURL(COACH_URL), 900); } catch { setMsg('Couldn’t copy here.'); }
+  };
+  return (
+    <View style={{ marginTop: 10, backgroundColor: pc ? '#fff4ef' : C.bg, borderRadius: 12, padding: 10 }}>
+      {pc ? (<>
+        <Text style={{ fontWeight: '700', color: C.ink }}>{pc.count} A races</Text>
+        <Small style={{ marginTop: 2, color: C.ink }}>You can only properly peak and taper for 2–3 races a year, ideally 8+ weeks apart.{pc.close && pc.close.wk < 8 ? ` ${pc.close.a.name || RACES[pc.close.a.kind].label} and ${pc.close.b.name || RACES[pc.close.b.kind].label} are only ${pc.close.wk} week${pc.close.wk === 1 ? '' : 's'} apart.` : ''} Making some of them B or C means you arrive fresh for the one that matters most, and use the others to practise.</Small>
+      </>) : <Small>Not sure which races matter most? Your coach can help you choose.</Small>}
+      <Button kind="ghost" title="Talk it through with your coach" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={ask} />
+      {msg && <Text style={{ color: C.go, marginTop: 6 }}>{msg}</Text>}
+    </View>
+  );
+}
+
 // Your races, with which one readiness is showing.
 function RaceList({ races, shown, onShow, onEdit, onAdd }) {
   const t = today();
@@ -127,6 +150,7 @@ function RaceList({ races, shown, onShow, onEdit, onAdd }) {
         );
       })}
       <Button kind="ghost" title="+ Add another race" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={onAdd} />
+      <PriorityNote races={races} />
       {races.length > 1 && <Small style={{ marginTop: 4 }}>Tap a race to see its readiness and plan. Your coach gets all of them.</Small>}
     </View>
   );
