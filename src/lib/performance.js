@@ -248,7 +248,7 @@ export function raceReadiness(race, metrics, workouts, plan) {
   const weakest = longs.some(l => l.score < 30) ? parts.find(p => p.key === 'Long sessions') : parts.slice().sort((a, b) => a.score - b.score)[0];
   const tip = {
     Fitness: daysTo > 21 ? 'Build steadily: the plan’s volume is what raises fitness. Don’t skip the long sessions.' : 'Too late to add much fitness now: stay consistent and arrive fresh.',
-    'Long sessions': (m => `Build up to a longer ${m.join(' and ')} session${m.length > 1 ? 's' : ''}, closer to race distance, in the next few weeks.`)(longs.filter(l => l.score < 100).map(l => SPORTS[l.sp].toLowerCase())),
+    'Long sessions': (m => (m.length ? `Build up to a longer ${m.join(' and ')} session${m.length > 1 ? 's' : ''}, closer to race distance, in the next few weeks.` : 'You’re ready for the distance: keep the long sessions going and add some race-pace work.'))(longs.filter(l => l.score < 100).map(l => SPORTS[l.sp].toLowerCase())),
     Consistency: 'Aim for at least 3 sessions every week; regular training beats occasional big weeks.',
     Freshness: onDay && onDay.tsb < R.form[0] ? 'You’d arrive tired. Ask your coach to taper (cut volume) in the last 7–10 days.' : 'You’d arrive very fresh but may lose some fitness: keep a little intensity in race week.',
   }[weakest.key];

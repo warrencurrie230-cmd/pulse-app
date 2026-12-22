@@ -13,11 +13,13 @@ import { getLaps, getStreams, pull, sendWorkouts } from './intervals';
 import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
-import { garminEvents, readPlan } from './coachplan';
+import { garminEvents, readPlan, setRaceContext } from './coachplan';
+import { racePlan } from './raceplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
 import { fetchConditions, fetchSeaForecast } from './conditions';
+import { allRaces, mainRace } from './races';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -30,7 +32,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -99,6 +101,9 @@ export function DataProvider({ children }) {
     const ftpNow = data.athlete?.bike?.ftp || [...data.activities].sort((a, b) => b.date.localeCompare(a.date)).find(a => a.ftp)?.ftp || null;
     setPerfContext({ results: data.results || [], ftp: ftpNow });
     setLinks(data.links);
+    // Every screen sees all your races, and race = the main one (next A race, else the next race).
+    const races = allRaces(data), view = { ...data, races, race: mainRace(races, key(new Date())) };
+
     const metrics = {};
     for (const [d, m] of Object.entries(data.synced)) metrics[d] = { ...m };
     for (const [d, m] of Object.entries(data.manual)) {
@@ -113,11 +118,15 @@ export function DataProvider({ children }) {
       const e = energy(metrics, loads, d);
       if (e) { metrics[d].bb = e.score; metrics[d].bbEst = e.parts; }
     }
+    setRaceContext(races, r => racePlan(r, metrics, all, data.athlete)?.total || null);
     return {
-      ready, metrics, workouts: all, data, creds, sync, wxState,
+      ready, metrics, workouts: all, data: view, creds, sync, wxState,
       refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
       setWeather: patch => { update(d => ({ weather: { ...(d.weather || EMPTY.weather), ...patch } })); if (patch.home) refreshWeather(patch.home, true, null); },
       setRace: race => update(() => ({ race })),
+      // Your races (more than one). race stays as the main one for older code.
+      saveRace: r => update(d => ({ races: [...allRaces(d).filter(x => x.id !== r.id), r].sort((a, b) => a.date.localeCompare(b.date)) })),
+      deleteRace: id => update(d => ({ races: allRaces(d).filter(x => x.id !== id) })),
       // Reps and laps of one intervals.icu session, fetched once and kept.
       loadLaps: async (id, force, sport) => {
         if (!creds || !String(id).startsWith('icu-') || lapsBusy.has(id) || (!force && data.laps?.[id])) return;

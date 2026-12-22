@@ -9,7 +9,8 @@ import { COACH_URL } from '../lib/coachplan';
 import { RACES, RACE_GROUPS, bestOf, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
 import { FitnessChart, ZoneBar } from '../components/Performance';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
-import { RaceResults } from '../components/RaceResults';
+import { RaceResults, readTime } from '../components/RaceResults';
+import { PLACES, PRIORITY, goalGap, goalText, upcoming } from '../lib/races';
 
 // Under a predicted time: which of your own results it comes from.
 function FromResult({ res, time }) {
@@ -34,33 +35,100 @@ const Num = ({ v, label, color = C.ink }) => (
   <View style={{ flex: 1 }}><Text style={{ fontSize: 24, fontWeight: '800', color }}>{v ?? '–'}</Text><Small style={{ fontSize: 12 }}>{label}</Small></View>
 );
 
-function RaceEditor({ race, onSave, onCancel }) {
-  const [f, setF] = useState({ name: race?.name || '', date: race?.date || '', kind: race?.kind && !RACES[race.kind]?.hidden ? race.kind : race?.kind === 'olympic' ? '5150' : race?.kind === 'half_ironman' ? '70.3' : race?.kind === 'ironman' ? '140.6' : race?.kind || '5150' });
+function RaceEditor({ race, onSave, onCancel, onDelete, first }) {
+  const [f, setF] = useState({
+    name: race?.name || '', date: race?.date || '', priority: race?.priority || (first ? 'A' : 'B'),
+    kind: race?.kind && !RACES[race.kind]?.hidden ? race.kind : race?.kind === 'olympic' ? '5150' : race?.kind === 'half_ironman' ? '70.3' : race?.kind === 'ironman' ? '140.6' : race?.kind || '5150',
+    goal: race?.goal?.type || 'none', place: race?.goal?.place || 'Top half', gtime: race?.goal?.time ? fmtTime(race.goal.time) : '',
+  });
   const [err, setErr] = useState(null);
+  const set = patch => setF(x => ({ ...x, ...patch }));
   const save = () => {
     const d = f.date.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(parse(d))) return setErr('Type the date as year-month-day, e.g. 2027-03-14.');
-    if (d < today()) return setErr('That date has passed. Pick an upcoming race.');
-    onSave({ name: f.name.trim(), date: d, kind: f.kind });
+    if (d < today()) return setErr('That date has passed. Pick an upcoming race (add past ones under Your race results).');
+    const t = readTime(f.gtime);
+    if (f.goal === 'time' && !t) return setErr('Type your goal time as h:mm:ss, e.g. 2:45:00.');
+    if (f.gtime.trim() && !t) return setErr('Type the time as h:mm:ss, e.g. 2:45:00.');
+    const goal = f.goal === 'none' ? null : { type: f.goal, ...(f.goal === 'place' ? { place: f.place.trim() || 'Top half' } : {}), ...(f.goal !== 'finish' && t ? { time: t } : {}) };
+    onSave({ id: race?.id || Date.now().toString(36), name: f.name.trim(), date: d, kind: f.kind, priority: f.priority, goal });
   };
   return (
     <Card>
-      <H3>Your next race</H3>
+      <H3>{race ? 'Edit race' : first ? 'Your next race' : 'Add a race'}</H3>
       <Small style={{ marginTop: 8 }}>Type of race</Small>
       {RACE_GROUPS.map(g => (
         <View key={g} style={{ marginTop: 8 }}>
           <Text style={{ color: C.mute, fontSize: 13, fontWeight: '600' }}>{g}</Text>
-          <Row style={{ marginTop: 4 }}>{Object.entries(RACES).filter(([, r]) => r.group === g && !r.hidden).map(([k, r]) => <Chip key={k} label={r.label} on={f.kind === k} onPress={() => setF(x => ({ ...x, kind: k }))} />)}</Row>
+          <Row style={{ marginTop: 4 }}>{Object.entries(RACES).filter(([, r]) => r.group === g && !r.hidden).map(([k, r]) => <Chip key={k} label={r.label} on={f.kind === k} onPress={() => set({ kind: k })} />)}</Row>
         </View>
       ))}
-      <Field label="Race name (optional)" value={f.name} onChangeText={v => setF(x => ({ ...x, name: v }))} placeholder="e.g. Bay Triathlon" style={{ marginTop: 12, minWidth: 0 }} />
-      <Field label="Date (year-month-day)" value={f.date} onChangeText={v => setF(x => ({ ...x, date: v }))} placeholder={key(addDays(new Date(), 70))} style={{ marginTop: 10, minWidth: 0 }} />
+      <Field label="Race name (optional)" value={f.name} onChangeText={v => set({ name: v })} placeholder="e.g. ISUZU 5150 Nelson Mandela Bay" style={{ marginTop: 12, minWidth: 0 }} />
+      <Field label="Date (year-month-day)" value={f.date} onChangeText={v => set({ date: v })} placeholder={key(addDays(new Date(), 70))} style={{ marginTop: 10, minWidth: 0 }} />
+      <Text style={{ color: C.mute, fontSize: 13, fontWeight: '600', marginTop: 12 }}>How important is it?</Text>
+      <Row style={{ marginTop: 4 }}>{Object.entries(PRIORITY).map(([k, [l]]) => <Chip key={k} label={`${k}: ${l}`} on={f.priority === k} onPress={() => set({ priority: k })} />)}</Row>
+      <Small style={{ marginTop: 4 }}>{PRIORITY[f.priority][1]}.</Small>
+      <Text style={{ color: C.mute, fontSize: 13, fontWeight: '600', marginTop: 12 }}>Your goal</Text>
+      <Row style={{ marginTop: 4 }}>{[['none', 'No goal yet'], ['finish', 'Finish strong'], ['time', 'A time'], ['place', 'A placing']].map(([k, l]) => <Chip key={k} label={l} on={f.goal === k} onPress={() => set({ goal: k })} />)}</Row>
+      {f.goal === 'time' && <Field label="Goal time (h:mm:ss)" value={f.gtime} onChangeText={v => set({ gtime: v })} placeholder="2:45:00" style={{ marginTop: 10, minWidth: 0 }} />}
+      {f.goal === 'place' && (<>
+        <Row style={{ marginTop: 8 }}>{PLACES.map(p => <Chip key={p} label={p} on={f.place === p} onPress={() => set({ place: p })} />)}</Row>
+        <Field label="Or type your own" value={f.place} onChangeText={v => set({ place: v })} placeholder="e.g. Top 100" style={{ marginTop: 10, minWidth: 0 }} />
+        <Field label="Time that got that placing last year (h:mm:ss, optional)" value={f.gtime} onChangeText={v => set({ gtime: v })} placeholder="e.g. 2:45:00" style={{ marginTop: 10, minWidth: 0 }} />
+        <Small style={{ marginTop: 4 }}>Find it in last year’s results: for the top half, it’s the time of the middle finisher (e.g. number 200 of 400). With it, Pulse compares your predicted time with your goal.</Small>
+      </>)}
       {err && <Text style={{ color: C.low, marginTop: 8 }}>{err}</Text>}
       <Row style={{ marginTop: 12 }}>
         <Button title="Save race" onPress={save} />
         {onCancel && <Button kind="ghost" title="Cancel" onPress={onCancel} />}
+        {onDelete && <Button kind="ghost" title="Remove race" onPress={onDelete} />}
       </Row>
     </Card>
+  );
+}
+
+// Your goal against the predicted finish.
+function GoalLine({ race, predicted }) {
+  const g = goalText(race.goal);
+  if (!g) return null;
+  const gap = goalGap(race.goal, predicted);
+  return (
+    <View style={{ marginTop: 10, backgroundColor: C.bg, borderRadius: 12, padding: 10 }}>
+      <Text style={{ fontWeight: '700', color: C.ink }}>Goal: {g}</Text>
+      {gap != null ? (
+        <Text style={{ color: gap > 0 ? C.mid : C.go, marginTop: 2, fontWeight: '600' }}>
+          {gap > 0 ? `Predicted ${fmtTime(predicted)}: ${fmtTime(gap)} to find (${Math.round((gap / race.goal.time) * 100)}% faster needed).` : `Predicted ${fmtTime(predicted)}: on course, ${fmtTime(-gap)} inside your goal.`}
+        </Text>
+      ) : race.goal?.type === 'place' && !race.goal.time ? <Small style={{ marginTop: 2 }}>Add the time that got that placing last year (Edit) and Pulse will compare it with your predicted time.</Small>
+        : race.goal?.time && !predicted ? <Small style={{ marginTop: 2 }}>Pulse needs recent sessions in each sport to predict your time.</Small> : null}
+    </View>
+  );
+}
+
+// Your races, with which one readiness is showing.
+function RaceList({ races, shown, onShow, onEdit, onAdd }) {
+  const t = today();
+  return (
+    <View style={{ marginTop: 12 }}>
+      {races.map(r => {
+        const days = Math.round((parse(r.date) - parse(t)) / 86400000);
+        return (
+          <Pressable key={r.id} onPress={() => onShow(r.id)} accessibilityRole="button" accessibilityState={{ selected: r.id === shown }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: r.priority === 'A' ? C.coral : r.priority === 'B' ? C.plum : C.line }}>
+              <Text style={{ color: r.priority === 'C' ? C.ink : '#fff', fontWeight: '800' }}>{r.priority || 'A'}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: C.ink, fontWeight: r.id === shown ? '800' : '600' }}>{r.name || RACES[r.kind].label}</Text>
+              <Small style={{ fontSize: 13 }}>{RACES[r.kind].label} · {fmtDay(r.date)} · {days === 0 ? 'today' : `${days} days`}{goalText(r.goal) ? ` · ${goalText(r.goal)}` : ''}</Small>
+            </View>
+            <Pressable onPress={() => onEdit(r.id)} hitSlop={8} accessibilityLabel={`Edit ${r.name || RACES[r.kind].label}`}><Text style={{ color: C.coral, fontWeight: '600' }}>Edit</Text></Pressable>
+          </Pressable>
+        );
+      })}
+      <Button kind="ghost" title="+ Add another race" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={onAdd} />
+      {races.length > 1 && <Small style={{ marginTop: 4 }}>Tap a race to see its readiness and plan. Your coach gets all of them.</Small>}
+    </View>
   );
 }
 
@@ -102,9 +170,13 @@ function RacePlanCard({ race }) {
 }
 
 export default function Performance() {
-  const { data, metrics, workouts, setRace, saveResult, deleteResult } = useData();
-  const race = data.race && data.race.date >= today() ? data.race : null;
-  const [editing, setEditing] = useState(false);
+  const { data, metrics, workouts, saveRace, deleteRace, saveResult, deleteResult } = useData();
+  const races = upcoming(data.races || [], today());
+  const [shownId, setShownId] = useState(null);
+  const race = races.find(r => r.id === shownId) || data.race;
+  const [editing, setEditing] = useState(null); // a race id, 'new', or null
+  const editRace = editing && editing !== 'new' ? races.find(r => r.id === editing) : null;
+  const goalPredicted = race ? racePlan(race, metrics, workouts, data.athlete)?.total : null;
   const [span, setSpan] = useState(28);
   const rr = race ? raceReadiness(race, metrics, workouts, data.coachPlan) : null;
   const fc = fitnessForecast(metrics, workouts, data.coachPlan, race?.date);
@@ -127,13 +199,14 @@ export default function Performance() {
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <H2 style={{ marginTop: 0 }}>Race readiness</H2>
       {(!race || editing) ? (
-        <RaceEditor race={data.race} onSave={r => { setRace(r); setEditing(false); }} onCancel={race ? () => setEditing(false) : null} />
+        <RaceEditor key={editing || 'first'} race={editRace} first={!races.length} onSave={r => { saveRace(r); setEditing(null); setShownId(r.id); }} onCancel={race ? () => setEditing(null) : null}
+          onDelete={editRace ? () => { deleteRace(editRace.id); setEditing(null); setShownId(null); } : null} />
       ) : rr && (
         <Card>
           <Row style={{ flexWrap: 'nowrap', justifyContent: 'space-between' }}>
             <View style={{ flex: 1 }}>
               <H3>{race.name || rr.R.label}</H3>
-              <Small>{rr.R.label} · {fmtDay(race.date)} · {rr.daysTo === 0 ? 'today!' : `${rr.daysTo} days to go`}</Small>
+              <Small>{race.priority ? `${race.priority} race · ` : ''}{rr.R.label} · {fmtDay(race.date)} · {rr.daysTo === 0 ? 'today!' : `${rr.daysTo} days to go`}</Small>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink }}>{rr.score}</Text>
@@ -166,11 +239,12 @@ export default function Performance() {
               {rr.legs.some(l => !l.time) && <Small style={{ fontSize: 13 }}>A leg needs at least one recent outdoor session of that sport with distance (runs 3 km+, rides 15 km+, swims 400 m+).</Small>}
             </View>
           )}
+          <GoalLine race={race} predicted={goalPredicted} />
           <View style={{ marginTop: 12, backgroundColor: C.bg, borderRadius: 12, padding: 10 }}>
             <Text style={{ fontWeight: '700', color: C.ink }}>Biggest gain</Text>
             <Text style={{ color: C.ink, marginTop: 2 }}>{rr.tip}</Text>
           </View>
-          <Button kind="ghost" title="Change race" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setEditing(true)} />
+          <RaceList races={races} shown={race.id} onShow={setShownId} onEdit={setEditing} onAdd={() => setEditing('new')} />
         </Card>
       )}
 

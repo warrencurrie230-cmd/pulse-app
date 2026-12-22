@@ -1,4 +1,5 @@
 // Performance pieces: zone bars, the fitness forecast chart and the race card.
+import { goalText } from '../lib/races';
 import { useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -96,7 +97,7 @@ export function RaceCard({ rr, race, onPress = () => router.push('/performance')
       <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '800', fontSize: 17, color: C.ink }}>{race.name || rr.R.label}</Text>
-          <Small>{rr.daysTo > 0 ? `${rr.daysTo} days to go` : rr.daysTo === 0 ? 'Race day!' : 'Race done'} · {fmtDay(race.date)}</Small>
+          <Small>{rr.daysTo > 0 ? `${rr.daysTo} days to go` : rr.daysTo === 0 ? 'Race day!' : 'Race done'} · {fmtDay(race.date)}{goalText(race.goal) ? ` · Goal: ${goalText(race.goal)}` : ''}</Small>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={{ fontSize: 28, fontWeight: '800', color: C.ink }}>{rr.score}</Text>

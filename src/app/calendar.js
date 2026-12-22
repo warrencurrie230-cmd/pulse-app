@@ -16,17 +16,18 @@ const MARK = { go: ['✓', C.go], mid: ['~', C.mid], low: ['✗', C.low], missed
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const shortTitle = pd => `${pd.type === 'sport' ? pd.title.split(' ')[0] : pd.type[0].toUpperCase() + pd.type.slice(1)}${pd.min ? ` ${pd.min}` : ''}`;
 
-function Cell({ c, info, sel, target, onPress }) {
+function Cell({ c, info, sel, target, onPress, race }) {
   const { pd, done, status } = info;
   const t = today();
   const mk = MARK[status];
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={`${fmtDay(c.k)}: ${pd && pd.type !== 'rest' ? pd.title : 'rest'}${done.length ? `, done ${done.map(w => w.name).join(', ')}` : ''}`}
+      accessibilityLabel={`${fmtDay(c.k)}: ${race ? `${race.priority || 'A'} race ${race.name || ''}, ` : ''}${pd && pd.type !== 'rest' ? pd.title : 'rest'}${done.length ? `, done ${done.map(w => w.name).join(', ')}` : ''}`}
       style={{ flex: 1, minHeight: 64, borderRadius: 10, padding: 3, backgroundColor: sel ? C.plum : target ? '#fff4ef' : c.inMonth ? C.card : C.bg, borderWidth: c.k === t ? 2 : target ? 1.5 : 0, borderColor: c.k === t ? C.ink : C.coral, opacity: c.inMonth ? 1 : 0.55 }}>
       <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
         <Text style={{ fontSize: 12, fontWeight: '700', color: sel ? '#fff' : C.ink }}>{c.n}</Text>
         {mk && <Text style={{ fontSize: 12, fontWeight: '800', color: sel ? '#fff' : mk[1] }}>{mk[0]}</Text>}
+        {race && <Text style={{ fontSize: 12 }}>🏁</Text>}
       </Row>
       {pd && pd.type !== 'rest' && (
         <View style={{ marginTop: 3, borderRadius: 4, paddingHorizontal: 2, backgroundColor: TYPE_COL[pd.type] || '#a59ca8' }}>
@@ -109,7 +110,7 @@ export default function Calendar() {
       </View>
       {grid.weeks.map((row, i) => (
         <View key={i} style={{ flexDirection: 'row', gap: 3, marginTop: 3 }}>
-          {row.map(c => <Cell key={c.k} c={c} info={info[c.k]} sel={!moving && c.k === sel} target={canMoveTo(c.k)} onPress={() => tap(c.k)} />)}
+          {row.map(c => <Cell key={c.k} c={c} race={(data.races || []).find(r => r.date === c.k)} info={info[c.k]} sel={!moving && c.k === sel} target={canMoveTo(c.k)} onPress={() => tap(c.k)} />)}
         </View>
       ))}
       <Small style={{ marginTop: 8 }}>Bar: planned session. Dots: what you did (blue swim, gold bike, coral run, plum strength). ✓ on plan · ~ partly · ✗ missed.</Small>

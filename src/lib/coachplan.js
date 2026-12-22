@@ -3,6 +3,7 @@
 // The Pulse Coach page (in Claude) builds a plan and gives you text to copy.
 // You paste that text into Pulse, and these functions turn it into workouts the app understands.
 import { addDays, key, parse } from './dates';
+import { raceListLines } from './races';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 import { RACES, bestOf, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals, resultLines } from './performance';
@@ -167,12 +168,17 @@ export function sportOf(w) {
 }
 const paceTxt = (min, km, per) => { const p = (min / km) * per; return `${Math.floor(p)}:${String(Math.round((p % 1) * 60)).padStart(2, '0')}`; };
 
+// All your races and a way to predict each finish, set by the store (raceplan.js imports this file).
+let RACE_CTX = { races: [], predict: null };
+export function setRaceContext(races, predict) { RACE_CTX = { races, predict }; }
+
 // Race, readiness, predictions and time in zones (last 4 weeks).
 function performanceLines(metrics, workouts, plan, race, today) {
   const out = [];
   if (race && race.date >= today && RACES[race.kind]) {
     const rr = raceReadiness(race, metrics, workouts, plan);
-    out.push(`Target race: ${race.name ? race.name + ', ' : ''}${RACES[race.kind].label} on ${race.date}${rr ? ` (race readiness ${rr.score}/100: ${rr.parts.map(p => `${p.key.toLowerCase()} ${p.score}`).join(', ')})` : ''}`);
+    out.push(...raceListLines(RACE_CTX.races.length ? RACE_CTX.races : [race], today, RACE_CTX.predict));
+    out.push(`Main race (readiness and race plan are for this one): ${race.name ? race.name + ', ' : ''}${RACES[race.kind].label} on ${race.date}${rr ? ` (race readiness ${rr.score}/100: ${rr.parts.map(p => `${p.key.toLowerCase()} ${p.score}`).join(', ')})` : ''}`);
     if (rr?.legs.some(l => l.time)) out.push('Predicted race legs (each as if fresh): ' + rr.legs.map(l => `${l.sport.toLowerCase()} ${l.label} ${l.time ? fmtTime(l.time) : 'not enough data'}`).join('; '));
   }
   const pr = predictions(metrics, workouts);
