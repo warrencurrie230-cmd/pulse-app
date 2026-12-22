@@ -128,6 +128,7 @@ export function outdoorSport(day, t) {
   const type = day?.type || (t?.type === 'cardio' ? (/bike|ride|cycl/i.test(t.name) ? 'bike' : 'run') : t?.type);
   if (type === 'bike') return /indoor|trainer|zwift|turbo/i.test(`${day?.title} ${day?.target}`) ? null : 'bike';
   if (type === 'run') return /treadmill/i.test(`${day?.title} ${day?.target}`) ? null : 'run';
+  if (type === 'swim') return /open[- ]?water|sea|ocean|beach|bay|lake/i.test(`${day?.title} ${day?.target} ${day?.intensity}`) ? 'swim' : null;
   return null;
 }
 

@@ -13,7 +13,7 @@ import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { SessionLink } from '../../components/PlanLink';
 import { SessionMap } from '../../components/Conditions';
-import { conditionsSummary, conditionsText } from '../../lib/conditions';
+import { conditionsSummary, conditionsText, routeFromTrack } from '../../lib/conditions';
 import { LapsCard } from '../../components/Laps';
 import { techParts } from '../../lib/laps';
 import { SessionCharts } from '../../components/SessionCharts';
@@ -60,7 +60,7 @@ const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately h
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions } = useData();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -121,7 +121,7 @@ export default function Review() {
 
       {streams?.st?.route?.length > 1 && (<>
         <H2>Route and conditions</H2>
-        <Card><SessionMap route={streams.st.route} cond={data.conditions?.[id]} busy={!data.conditions?.[id]} onRefresh={() => loadConditions(w, streams.st.route, true)} /></Card>
+        <Card><SessionMap route={streams.st.route} cond={data.conditions?.[id]} busy={!data.conditions?.[id]} onRefresh={() => loadConditions(w, streams.st.route, true)} saved={(data.weather?.routes || []).some(r => r.from === id)} onSaveRoute={() => setWeather({ routes: [...(data.weather?.routes || []).filter(r => r.name !== w.name), routeFromTrack(w, streams.st.route)] })} /></Card>
       </>)}
 
       {w.source === 'intervals' && w.type !== 'strength' && (streams?.st || !streams) && (<>

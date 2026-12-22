@@ -152,3 +152,69 @@ export function conditionsText(sum) {
   if (sum.tide) L.push(`Tide (modelled): ${sum.tide.rising ? 'rising' : 'falling'}, ${sum.tide.nowText} at the start${sum.tide.next ? `; ${sum.tide.next.kind.toLowerCase()} tide at ${clockOf(sum.tide.next.ms)}` : ''}.`);
   return L.length ? 'CONDITIONS (Open-Meteo): ' + L.join(' ') : null;
 }
+
+// ---------- Forecast conditions, for the weather and route advice ----------
+
+// The sea forecast near a place: yesterday to 2 days ahead (yesterday so the tide's turns can be found).
+// Empty when the nearest sea is more than `maxKm` away.
+export async function fetchSeaForecast(lat, lon, maxKm = 15) {
+  const sf = 'wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature,sea_level_height_msl';
+  const j = await getJson(`${SEA}?latitude=${lat}&longitude=${lon}&hourly=${sf}&past_days=1&forecast_days=3&timezone=auto&cell_selection=sea`);
+  if (j?.latitude == null) return { seaKm: null, sea: [] };
+  const seaKm = Math.round(km([lat, lon], [j.latitude, j.longitude]) * 10) / 10;
+  const f = sf.split(',');
+  const sea = (j.hourly?.time || []).map((t, i) => Object.fromEntries([['t', t], ...f.map(x => [x, j.hourly[x]?.[i] ?? null])]));
+  return { seaKm, sea: seaKm <= maxKm && sea.some(h => h.wave_height != null || h.sea_level_height_msl != null) ? sea : [] };
+}
+
+// Weather forecast hours (from weather.js) in the same shape as a session's conditions, for a start
+// at hour index i lasting `min` minutes. Lets the same summary, tide chart and wind-on-route work.
+export function forecastCond(hours, sea, i, min) {
+  if (!hours?.[i]) return null;
+  const t0 = Date.parse(hours[i].t), t1 = t0 + min * 60e3;
+  const weather = hours.map(h => ({
+    t: h.t, temperature_2m: h.temp, apparent_temperature: h.feels, relative_humidity_2m: null, precipitation: h.rain, weather_code: h.code,
+    cloud_cover: null, wind_speed_10m: h.wind, wind_direction_10m: h.dir, wind_gusts_10m: h.gust,
+  }));
+  return { t0, t1, from: hourKey(t0), to: hourKey(t1), weather, sea: sea || [] };
+}
+
+// Is the sea OK for a swim? From the summary's sea and weather at the start.
+export function swimCheck(sum) {
+  const bad = [], warn = [], s = sum?.sea, w = sum?.weather;
+  if (!s) return null;
+  const big = Math.max(s.wave ?? 0, s.swell ?? 0);
+  if (big >= 1.8) bad.push(`big sea: ${big} m waves or swell`);
+  else if (big >= 1.0) warn.push(`${big} m waves or swell: choppy, sight often and stay near the shore`);
+  if (w && w.wind >= 30) bad.push(`strong wind (${w.wind} km/h): rough, choppy water`);
+  else if (w && w.wind >= 20) warn.push(`breezy (${w.wind} km/h): some chop`);
+  if (s.temp != null && s.temp < 12) bad.push(`cold sea (${s.temp}°C): risk of cold shock`);
+  else if (s.temp != null && s.temp < 16) warn.push(`cool sea (${s.temp}°C): wetsuit`);
+  else if (s.temp != null && s.temp < 20) warn.push(`sea ${s.temp}°C: a wetsuit helps`);
+  if (w && w.icon === '⛈') bad.push('thunderstorms: stay out of the water');
+  return { lvl: bad.length ? 'low' : warn.length ? 'mid' : 'go', reasons: [...bad, ...warn] };
+}
+
+// Which way round to do a saved route: as recorded, or reversed. Best is wind behind you in the second half.
+export function bestDirection(track, cond) {
+  if (!track?.length || track.length < 3) return null;
+  const score = r => {
+    const wr = windOnRoute(r, cond);
+    if (!wr) return null;
+    const half = Math.floor(wr.segs.length / 2), avg = l => l.reduce((a, x) => a + x.comp, 0) / (l.length || 1);
+    return { wr, late: avg(wr.segs.slice(half)), early: avg(wr.segs.slice(0, half)) };
+  };
+  const f = score(track), b = score([...track].reverse());
+  if (!f || !b) return null;
+  const pick = b.late < f.late - 2 ? 'reverse' : 'forward';
+  const close = Math.abs(b.late - f.late) <= 2;
+  return { forward: f.wr, reverse: b.wr, pick, close };
+}
+
+// A saved route from a session's GPS track: its name, the direction it heads out (towards the farthest
+// point), and a lighter copy of the track (200 points is plenty for wind advice).
+export function routeFromTrack(w, track) {
+  const far = track.reduce((best, p) => (km(track[0], p) > km(track[0], best) ? p : best), track[0]);
+  const step = Math.max(1, Math.ceil(track.length / 200));
+  return { name: w.name, from: w.id, bearing: bearing({ lat: track[0][0], lon: track[0][1] }, { lat: far[0], lon: far[1] }), track: track.filter((_, i) => i % step === 0 || i === track.length - 1) };
+}

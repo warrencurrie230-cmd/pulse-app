@@ -17,7 +17,7 @@ import { garminEvents, readPlan } from './coachplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
-import { fetchConditions } from './conditions';
+import { fetchConditions, fetchSeaForecast } from './conditions';
 
 const DATA_KEY = 'pulse:data:v1';
 const CREDS_KEY = 'pulse.intervals'; // secure storage key: letters, numbers, . - _ only
@@ -71,8 +71,8 @@ export function DataProvider({ children }) {
     if (!force && wx && wx.lat === home.lat && wx.lon === home.lon && Date.now() - wx.at < 60 * 60 * 1000) return;
     wxBusy = true; setWx({ busy: true, error: null });
     try {
-      const hours = await forecast(home.lat, home.lon);
-      update(() => ({ wx: { at: Date.now(), lat: home.lat, lon: home.lon, hours } }));
+      const [hours, sea] = await Promise.all([forecast(home.lat, home.lon), fetchSeaForecast(home.lat, home.lon).catch(() => null)]);
+      update(() => ({ wx: { at: Date.now(), lat: home.lat, lon: home.lon, hours, sea: sea?.sea || [], seaKm: sea?.seaKm ?? null } }));
       setWx({ busy: false, error: null });
     } catch (e) { setWx({ busy: false, error: e.message }); }
     wxBusy = false;

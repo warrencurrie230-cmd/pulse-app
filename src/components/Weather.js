@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useData } from '../lib/store';
 import { bestStart, fmtHour, nowIndex, outdoorSport, sessionCheck, sky, windPlan } from '../lib/weather';
 import { C, Card, H2, Small } from './ui';
+import { conditionsSummary, forecastCond, swimCheck } from '../lib/conditions';
 
 const LVL = { go: ['Good to go outside', C.go], mid: ['OK outside, with care', C.mid], low: ['Stay in', C.low] };
 
@@ -18,12 +19,15 @@ export function Chip({ on, label, onPress }) {
 }
 
 // The verdict for a ride or run starting at hour i, and which way to go.
-export function Verdict({ hours, i, min, sport, routes, best }) {
-  const c = sessionCheck(hours, i, min, sport);
-  if (!c) return null;
-  const [label, color] = LVL[c.lvl];
+export function Verdict({ hours, i, min, sport, routes, best, sea }) {
+  const land = sessionCheck(hours, i, min, sport === 'swim' ? 'run' : sport);
+  if (!land) return null;
+  // Sea swims: the sea's state counts too.
+  const sw = sport === 'swim' ? swimCheck(conditionsSummary(forecastCond(hours, sea, i, min), null)) : null;
+  const c = sw ? { ...land, lvl: RANK[sw.lvl] > RANK[land.lvl] ? sw.lvl : land.lvl, reasons: [...sw.reasons, ...land.reasons.filter(r => !/dark|lights/.test(r))] } : land;
+  const [label, color] = sport === 'swim' ? { go: ['Good for a sea swim', C.go], mid: ['OK for a sea swim, with care', C.mid], low: ['Not a day for the sea', C.low] }[c.lvl] : LVL[c.lvl];
   const wp = sport === 'bike' ? windPlan(hours, i, min, routes) : null;
-  const indoor = sport === 'bike' ? 'Ride the indoor trainer instead.' : 'Use the treadmill or swap with an indoor session.';
+  const indoor = sport === 'bike' ? 'Ride the indoor trainer instead.' : sport === 'swim' ? 'Swim in the pool instead.' : 'Use the treadmill or swap with an indoor session.';
   return (
     <View>
       <Text style={{ fontSize: 20, fontWeight: '800', color }}>{c.lvl === 'low' ? `${label}. ${indoor}` : label}</Text>
@@ -69,13 +73,13 @@ export function TodayWeather({ sess }) {
     );
   }
   const min = sess.t?.min || (sport === 'bike' ? 90 : 45);
-  const best = bestStart(hours, from, min, sport);
+  const best = bestStart(hours, from, min, sport === 'swim' ? 'run' : sport);
   return (
     <>
-      <H2>Weather for your {sport === 'bike' ? 'ride' : 'run'}</H2>
+      <H2>Weather for your {sport === 'bike' ? 'ride' : sport === 'swim' ? 'sea swim' : 'run'}</H2>
       <Pressable onPress={open} accessibilityRole="button">
         <Card>
-          <Verdict hours={hours} i={best?.i ?? from} min={min} sport={sport} routes={set.routes} />
+          <Verdict hours={hours} i={best?.i ?? from} min={min} sport={sport} routes={set.routes} sea={data.wx?.sea} />
           {best && best.i !== from && <Small style={{ marginTop: 8 }}>That’s for the best start time today, {fmtHour(best.start.t)}. Tap to check another time.</Small>}
           {sport === 'bike' && !set.routes.length && <Small style={{ marginTop: 8 }}>Tap to add your usual routes and Pulse will name which one to head for first.</Small>}
         </Card>

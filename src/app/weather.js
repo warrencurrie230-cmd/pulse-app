@@ -6,6 +6,7 @@ import { sessionFor } from '../lib/coachplan';
 import { today } from '../lib/dates';
 import { DIRS, bearing, bestStart, compass, findPlace, fmtHour, hourCheck, nowIndex, outdoorSport, sky } from '../lib/weather';
 import { Chip, Verdict } from '../components/Weather';
+import { ForecastConditions } from '../components/Conditions';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
 
 export default function Weather() {
@@ -15,7 +16,8 @@ export default function Weather() {
   const sess = sessionFor(data, today());
   const planned = outdoorSport(sess.day, sess.t);
   const [sport, setSport] = useState(planned || 'bike');
-  const min = (planned === sport && sess.t?.min) || (sport === 'bike' ? 90 : 45);
+  const sea = data.wx?.sea || [];
+  const min = (planned === sport && sess.t?.min) || (sport === 'bike' ? 90 : sport === 'swim' ? 40 : 45);
   const from = nowIndex(hours);
   const best = hours.length ? bestStart(hours, from, min, sport) : null;
   const [start, setStart] = useState(null);
@@ -69,8 +71,9 @@ export default function Weather() {
           <Row>
             <Chip label="Bike" on={sport === 'bike'} onPress={() => { setSport('bike'); setStart(null); }} />
             <Chip label="Run" on={sport === 'run'} onPress={() => { setSport('run'); setStart(null); }} />
+            {sea.length > 0 && <Chip label="Sea swim" on={sport === 'swim'} onPress={() => { setSport('swim'); setStart(null); }} />}
           </Row>
-          <Small style={{ marginTop: 10 }}>{planned === sport ? `Today's session: ${sess.t.name}, ${min} min.` : `For a ${min}-minute ${sport === 'bike' ? 'ride' : 'run'}.`} Start time:</Small>
+          <Small style={{ marginTop: 10 }}>{planned === sport ? `Today's session: ${sess.t.name}, ${min} min.` : `For a ${min}-minute ${sport === 'bike' ? 'ride' : sport === 'swim' ? 'sea swim' : 'run'}.`} Start time:</Small>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 8 }}>
             {hours.slice(from, from + 16).map((h, n) => {
               const c = hourCheck(h, sport);
@@ -78,7 +81,8 @@ export default function Weather() {
             })}
           </ScrollView>
           <Card style={{ marginTop: 12 }}>
-            <Verdict hours={hours} i={i} min={min} sport={sport} routes={set.routes} best={best} />
+            <Verdict hours={hours} i={i} min={min} sport={sport} routes={set.routes} best={best} sea={sea} />
+            <ForecastConditions hours={hours} sea={sea} seaKm={data.wx?.seaKm} i={i} min={min} sport={sport} routes={set.routes} />
           </Card>
 
           <H2>Next 12 hours</H2>
@@ -103,9 +107,10 @@ export default function Weather() {
         <H2>Your bike routes</H2>
         <Card>
           <Small>Add the places you ride towards. Pulse tells you which one to head for first so the wind is behind you on the way home.</Small>
+          <Small style={{ marginTop: 6 }}>Best of all: open a past ride or run with a map (Log → the session) and tap “Save as one of my routes”. Pulse then shows the forecast wind along the whole route and which way round to do it.</Small>
           {set.routes.map(r => (
             <Row key={r.name} style={{ flexWrap: 'nowrap', marginTop: 8 }}>
-              <Text style={{ flex: 1, color: C.ink }}>{r.name} <Text style={{ color: C.mute }}>· heads {compass(r.bearing)}</Text></Text>
+              <Text style={{ flex: 1, color: C.ink }}>{r.name} <Text style={{ color: C.mute }}>· {r.track ? 'full route from a session' : `heads ${compass(r.bearing)}`}</Text></Text>
               <Pressable onPress={() => setWeather({ routes: set.routes.filter(x => x.name !== r.name) })} accessibilityLabel={`Remove ${r.name}`} hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ fontSize: 22, color: C.mute }}>×</Text>
               </Pressable>

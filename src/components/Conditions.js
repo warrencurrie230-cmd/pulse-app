@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { clockOf, conditionsSummary } from '../lib/conditions';
+import { bestDirection, clockOf, conditionsSummary, forecastCond } from '../lib/conditions';
 import { RouteMap } from './RouteMap';
 import { C, Row, Small } from './ui';
 
@@ -33,7 +33,7 @@ function Line2({ label, children }) {
 }
 
 // The day's tide curve with high/low marks and the session shaded.
-function TideChart({ tide, t0, t1, w = 300 }) {
+export function TideChart({ tide, t0, t1, w = 300 }) {
   const pts = tide.curve;
   if (pts.length < 6) return null;
   const H = 90, pad = 14, x0 = pts[0].ms, x1 = pts[pts.length - 1].ms;
@@ -55,7 +55,7 @@ function TideChart({ tide, t0, t1, w = 300 }) {
   );
 }
 
-export function SessionMap({ route, cond, busy, onRefresh }) {
+export function SessionMap({ route, cond, busy, onRefresh, onSaveRoute, saved }) {
   const [view, setView] = useState('wind');
   const [cw, setCw] = useState(0);
   const sum = useMemo(() => (cond && !cond.err ? conditionsSummary(cond, route) : null), [cond, route]);
@@ -78,6 +78,9 @@ export function SessionMap({ route, cond, busy, onRefresh }) {
       )}
       <RouteMap route={route} segs={segs} arrows={arrows}
         legend={segs ? 'Red: headwind · green: tailwind · amber: crosswind.' : null} />
+      {onSaveRoute && (saved
+        ? <Small style={{ marginTop: 4, color: C.go }}>✓ Saved to your routes: the Weather screen shows the forecast wind along it.</Small>
+        : <Pressable onPress={onSaveRoute} accessibilityRole="button" style={{ minHeight: 40, justifyContent: 'center' }}><Text style={{ color: C.coral, fontWeight: '700' }}>+ Save as one of my routes (for weather advice)</Text></Pressable>)}
 
       <View style={{ marginTop: 12 }} onLayout={e => setCw(e.nativeEvent.layout.width)}>
         {busy && !sum && <Small>Getting the weather, sea and tide for this session…</Small>}
@@ -117,6 +120,65 @@ export function SessionMap({ route, cond, busy, onRefresh }) {
         )}
         {(w || sea) && <Small style={{ marginTop: 6 }}>From Open-Meteo weather and ocean models for where and when you trained. Tides are modelled: a guide, not a tide table for safety at sea.</Small>}
       </View>
+    </View>
+  );
+}
+
+// Weather screen: the sea and tide for a planned start time, and forecast wind along your saved routes.
+export function ForecastConditions({ hours, sea, seaKm, i, min, sport, routes }) {
+  const tracks = (routes || []).filter(r => r.track?.length > 2);
+  const [pick, setPick] = useState(null);
+  const [cw, setCw] = useState(0);
+  const cond = useMemo(() => forecastCond(hours, sea, i, min), [hours, sea, i, min]);
+  const sum = useMemo(() => (cond ? conditionsSummary(cond, null) : null), [cond]);
+  const rt = useMemo(() => {
+    const list = (routes || []).filter(x => x.track?.length > 2);
+    const r = list.find(x => x.name === pick) || list[0];
+    if (!r) return {};
+    const dir = cond && sport !== 'swim' ? bestDirection(r.track, cond) : null;
+    const track = dir?.pick === 'reverse' ? [...r.track].reverse() : r.track;
+    const wr = dir ? (dir.pick === 'reverse' ? dir.reverse : dir.forward) : null;
+    return { r, dir, track, wr, segs: wr ? wr.segs.map(x => ({ a: x.a, b: x.b, color: WIND_COL[x.kind] })) : null };
+  }, [routes, pick, cond, sport]);
+  const { r, dir, track, wr, segs } = rt;
+  const arrows = useMemo(() => (sum?.weather ? [{ from: sum.weather.dir, color: '#2370cd', label: `Wind ${sum.weather.wind} km/h` }, ...(sum.sea?.swellDir != null ? [{ from: sum.sea.swellDir, color: '#0e3d7e', label: `Swell ${sum.sea.swell} m` }] : [])] : []), [sum]);
+  const s = sum?.sea, tide = sum?.tide;
+  const lowTide = tide?.day?.find(t => t.kind === 'Low' && Math.abs(t.ms - cond.t0) < 2.5 * 3600e3);
+
+  return (
+    <View onLayout={e => setCw(e.nativeEvent.layout.width)}>
+      {(s || tide) && (
+        <View style={{ marginTop: 12 }}>
+          <Text style={{ fontWeight: '700', color: C.ink, marginBottom: 2 }}>Sea and tide at {clockOf(cond.t0)}</Text>
+          {s && (
+            <Line2 label="Sea">
+              <Row style={{ flexWrap: 'nowrap', gap: 6 }}>
+                {s.swellDir != null && <Arrow from={s.swellDir} color="#0e3d7e" />}
+                <Text style={{ color: C.ink, fontWeight: '600', flex: 1 }}>Swell {s.swell ?? '?'} m from the {s.swellFrom ?? '?'}, every {s.swellPer ?? '?'} s</Text>
+              </Row>
+              <Small>Waves {s.wave ?? '?'} m · sea {s.temp ?? '?'}°C{seaKm != null ? ` · ${seaKm} km offshore` : ''}</Small>
+            </Line2>
+          )}
+          {tide && (
+            <Line2 label="Tide">
+              <Text style={{ color: C.ink, fontWeight: '600' }}>{tide.rising ? 'Rising ↗' : 'Falling ↘'} ({tide.nowText}){tide.next ? ` · ${tide.next.kind.toLowerCase()} at ${clockOf(tide.next.ms)}` : ''}</Text>
+              {sport === 'run' && lowTide && <Small style={{ color: C.go }}>Low tide at {clockOf(lowTide.ms)}: firm, wide sand for a beach run.</Small>}
+              {sport === 'swim' && <Small>{tide.rising ? 'Incoming tide: currents usually push towards the shore.' : 'Outgoing tide: watch for currents pulling out, especially near river mouths and rips.'}</Small>}
+              {cw > 90 && <View style={{ marginTop: 6 }}><TideChart tide={tide} t0={cond.t0} t1={cond.t1} w={cw - 74} /></View>}
+            </Line2>
+          )}
+        </View>
+      )}
+      {tracks.length > 0 && sport !== 'swim' && r && (
+        <View style={{ marginTop: 14 }}>
+          <Text style={{ fontWeight: '700', color: C.ink }}>Wind along your route</Text>
+          {tracks.length > 1 && <Row style={{ marginVertical: 8 }}>{tracks.map(x => <Tab key={x.name} label={x.name} on={x.name === r.name} onPress={() => setPick(x.name)} />)}</Row>}
+          {dir && <Text style={{ color: C.ink, marginVertical: 6 }}>{dir.close ? `${r.name}: the wind makes little difference which way round.` : dir.pick === 'reverse' ? `${r.name}: do it the opposite way to last time, so the wind is behind you in the second half.` : `${r.name}: go the same way as last time, so the wind is behind you in the second half.`}</Text>}
+          {track && <RouteMap route={track} segs={segs} arrows={arrows} height={240} legend="Forecast wind for your start time. Red: headwind · green: tailwind · amber: crosswind." />}
+          {wr && <Small style={{ marginTop: 4 }}>Headwind {wr.share.head}% of the way · tailwind {wr.share.tail}% · crosswind {wr.share.cross}%</Small>}
+          {wr?.halves && <Small style={{ color: C.ink }}>{wr.halves}</Small>}
+        </View>
+      )}
     </View>
   );
 }
