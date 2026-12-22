@@ -6,6 +6,7 @@ import { addDays, key, parse } from './dates';
 import { raceListLines } from './races';
 import { seasonLines } from './season';
 import { transitionLines } from './transitions';
+import { glucoseLines } from './glucose';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
 import { RACES, bestOf, fmtTime, predictionChanges, predictions, raceReadiness, zoneTotals, resultLines } from './performance';
@@ -276,11 +277,11 @@ function weekLines(metrics, workouts, plan, food, now, race) {
   return L;
 }
 
-export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {}, niggles = {}, moves = [] } = {}) {
+export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {}, niggles = {}, moves = [], glucose = [] } = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));

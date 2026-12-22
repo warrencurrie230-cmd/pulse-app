@@ -21,6 +21,7 @@ export default function RootLayout() {
         <Stack.Screen name="calendar" options={{ title: 'Calendar' }} />
         <Stack.Screen name="totals" options={{ title: 'Distance and time' }} />
         <Stack.Screen name="steps" options={{ title: 'Steps' }} />
+        <Stack.Screen name="glucose" options={{ title: 'Blood sugar' }} />
         <Stack.Screen name="gear" options={{ title: 'Shoes and bike' }} />
         <Stack.Screen name="season" options={{ title: 'Your season' }} />
         <Stack.Screen name="transitions" options={{ title: 'Transition practice' }} />

@@ -7,6 +7,7 @@ import { Chart } from '../../components/graphics';
 import { router } from 'expo-router';
 import { niggleHistory } from '../../lib/niggles';
 import { NiggleHistory } from '../../components/Niggles';
+import { allReadings, classify, fmtG } from '../../lib/glucose';
 
 const series = (metrics, field, days) => Array.from({ length: days }, (_, i) => { const k = key(addDays(new Date(), i - days + 1)); return { k, v: metrics[k]?.[field] ?? null }; });
 
@@ -17,6 +18,7 @@ export default function Health() {
   const sd = mean == null ? 0 : Math.sqrt(vals.reduce((a, v) => a + (v - mean) ** 2, 0) / vals.length);
   const hasBB = series(metrics, 'bb', 28).some(d => d.v != null);
   const m = metrics[today()] || {}, est = m.bbEst;
+  const latestG = allReadings(data.glucose, metrics)[0];
 
   return (
     <Screen title="Health">
@@ -28,7 +30,12 @@ export default function Health() {
       </Row>
       {sync.error && <Small style={{ color: C.low, marginTop: 6 }}>{sync.error}</Small>}
 
-      <Pressable onPress={() => router.push('/steps')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, marginTop: 16 }}>
+      <Pressable onPress={() => router.push('/glucose')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, marginTop: 16 }}>
+        <Text style={{ color: C.ink, fontWeight: '700' }}>🩸 Blood sugar ›</Text>
+        <Small>{latestG ? `Latest ${fmtG(latestG.mmol, data.settings?.glucoseUnit || 'mmol/L')}, ${classify(latestG.mmol, latestG.ctx).text.toLowerCase()}. ` : ''}Log readings and see them around meals and exercise.</Small>
+      </Pressable>
+
+      <Pressable onPress={() => router.push('/steps')} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, marginTop: 10 }}>
         <Text style={{ color: C.ink, fontWeight: '700' }}>🚶 Steps ›</Text>
         <Small>Today, the last 30 days, streaks and year by year.</Small>
       </Pressable>

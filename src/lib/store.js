@@ -33,7 +33,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [] };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [] };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -155,6 +155,9 @@ export function DataProvider({ children }) {
       }),
       retireGear: id => update(d => { const t = key(new Date()); return { gear: (d.gear || []).map(x => (x.id === id ? { ...x, retired: true, periods: (x.periods || []).map(p => (p.to ? p : { ...p, to: t })) } : x)) }; }),
       deleteGear: id => update(d => ({ gear: (d.gear || []).filter(x => x.id !== id) })),
+      saveGlucose: r => update(d => ({ glucose: [...(d.glucose || []).filter(x => x.id !== r.id), r].sort((a, b) => b.t - a.t) })),
+      deleteGlucose: id => update(d => ({ glucose: (d.glucose || []).filter(x => x.id !== id) })),
+      setGlucoseUnit: u => update(d => ({ settings: { ...d.settings, glucoseUnit: u } })),
       saveTransition: x => update(d => ({ transitions: [...(d.transitions || []).filter(y => y.id !== x.id), x] })),
       deleteTransition: id => update(d => ({ transitions: (d.transitions || []).filter(y => y.id !== id) })),
       toggleRaceItem: (raceId, item) => update(d => { const w = { ...(d.raceWeek || {}) }; w[raceId] = { ...(w[raceId] || {}), [item]: !w[raceId]?.[item] }; return { raceWeek: w }; }),

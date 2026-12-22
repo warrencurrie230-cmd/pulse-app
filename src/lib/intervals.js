@@ -157,6 +157,7 @@ export function mapWellness(row) {
     ctl: r1(n(row.ctl)), // fitness
     atl: r1(n(row.atl)), // fatigue
     vo2max: r1(n(row.vo2max)), // from your watch, when it sends one
+    glucose: r1(n(row.bloodGlucose)), // mmol/L, if you log it in intervals.icu (or it syncs from a connected app)
   };
 }
 
