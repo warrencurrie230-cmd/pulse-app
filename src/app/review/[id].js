@@ -11,6 +11,7 @@ import { fmtDay } from '../../lib/dates';
 import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
+import { bestsIn } from '../../lib/bests';
 import { SessionLink } from '../../components/PlanLink';
 import { SessionMap } from '../../components/Conditions';
 import { conditionsSummary, conditionsText, routeFromTrack } from '../../lib/conditions';
@@ -115,6 +116,12 @@ export default function Review() {
 
       {cr && <CoachReview r={cr} />}
 
+      {bestsIn(data.bests, w.id).length > 0 && (
+        <Pressable onPress={() => router.push('/bests')} accessibilityRole="button" style={{ backgroundColor: '#fff4d6', borderRadius: 16, padding: 12, marginTop: 12 }}>
+          <Text style={{ color: C.ink, fontWeight: '800' }}>🏆 Personal best{bestsIn(data.bests, w.id).length > 1 ? 's' : ''} in this session</Text>
+          {bestsIn(data.bests, w.id).slice(0, 6).map(x => <Small key={x.sp + x.label}>{x.label}: {x.text} ({x.per} best)</Small>)}
+        </Pressable>
+      )}
       <SessionLink w={w} plan={data.coachPlan} pd={pd} workouts={workouts} onLink={linkSession} />
       {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
 

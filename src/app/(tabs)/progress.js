@@ -49,7 +49,7 @@ export default function Progress() {
       </Pressable>
 
       <Row style={{ marginTop: 10, gap: 8 }}>
-        {[['/season', '📅 Season', 'Races and training phases'], ['/transitions', '⏱ Transitions', 'Practise T1 and T2'], ['/gear', '👟 Shoes and bike', 'Km and replacing'], ['/steps', '🚶 Steps', 'Daily, weekly, yearly']].map(([to, t, sub]) => (
+        {[['/bests', '🏆 Personal bests', 'Watts, run and swim times'], ['/season', '📅 Season', 'Races and training phases'], ['/transitions', '⏱ Transitions', 'Practise T1 and T2'], ['/gear', '👟 Shoes and bike', 'Km and replacing'], ['/steps', '🚶 Steps', 'Daily, weekly, yearly']].map(([to, t, sub]) => (
           <Pressable key={to} onPress={() => router.push(to)} accessibilityRole="button" style={{ backgroundColor: C.card, borderRadius: 16, padding: 12, flexBasis: '48%', flexGrow: 1 }}>
             <Text style={{ color: C.ink, fontWeight: '700' }}>{t} ›</Text>
             <Small style={{ fontSize: 12 }}>{sub}</Small>

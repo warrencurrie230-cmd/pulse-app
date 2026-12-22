@@ -18,6 +18,7 @@ import { predictedFinish } from './raceplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
+import { fetchBests } from './bests';
 import { fetchConditions, fetchSeaForecast } from './conditions';
 import { allRaces, mainRace } from './races';
 import { fetchHistory } from './totals';
@@ -33,7 +34,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [] };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -147,6 +148,13 @@ export function DataProvider({ children }) {
           update(d => ({ totals: { years: full ? years : { ...(d.totals?.years || {}), ...years }, at: Date.now() } }));
           return { ok: true };
         } catch (e) { return { ok: false, error: e?.message || 'Couldn’t get your history.' }; }
+      },
+      // Personal bests from intervals.icu's power and pace curves. Fetched again after 6 hours.
+      loadBests: async force => {
+        if (!creds) return { ok: false, error: 'Connect intervals.icu in Settings first.' };
+        if (!force && data.bests && Date.now() - data.bests.at < 6 * 3600e3) return { ok: true };
+        try { const b = await fetchBests(creds); update(() => ({ bests: b })); return { ok: true }; }
+        catch (e) { return { ok: false, error: e?.message || 'Couldn’t get your best efforts.' }; }
       },
       setStepGoal: n => update(d => ({ settings: { ...d.settings, stepGoal: n } })),
       // Gear: add or edit, put one in use (the other of that kind stops counting), replace, remove.
