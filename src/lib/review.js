@@ -106,6 +106,7 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, r
   if (brick) L.push(`BRICK RUN: straight off a ${brick.ride.min} min ride${brick.slower != null ? `; ${brick.slower}% slower than fresh-legs pace for this distance` : ''}.`);
   if (openWater) L.push('OPEN-WATER SWIM (not pool).');
   if (conditions) L.push(conditions);
+  if (w.parts?.length) L.push('Includes, recorded separately on the watch: ' + w.parts.map(p => `${p.name} ${p.min ?? '?'} min${p.km ? ` ${Math.round(p.km * 10) / 10} km` : ''}`).join('; ') + ' (time included above).');
   if (w.exNotes && Object.keys(w.exNotes).length) L.push('Athlete’s comments on exercises: ' + Object.entries(w.exNotes).map(([e, t]) => `${e}: "${t}"`).join('; '));
   if (w.sets?.length) L.push('Sets done: ' + Object.entries(w.sets.reduce((a, x) => ((a[x.ex] = a[x.ex] || []).push(`${x.w} kg × ${x.r}`), a), {})).map(([e, v]) => `${e}: ${v.join(', ')}`).join('; '));
   const rpe = f.rpe ?? w.rpe;

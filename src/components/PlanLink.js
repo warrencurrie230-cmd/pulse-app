@@ -1,6 +1,7 @@
 // Link a finished session to one of your coach's planned sessions by hand, or unlink it.
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { fmtDay } from '../lib/dates';
 import { linkChoices, linkOf, matchFor, sessionChoices } from '../lib/compliance';
 import { C, Small } from './ui';
@@ -28,6 +29,19 @@ export function SessionLink({ w, plan, pd, workouts, onLink }) {
   const manual = linkOf(w.id);
   const choices = linkChoices(plan, w);
   const pick = to => { onLink(w.id, to); setOpen(false); };
+  // Other sessions that day this one could be part of (e.g. a rower warm-up before a gym session).
+  const sameDay = workouts.filter(x => x.date === w.date && x.id !== w.id && !x.partOf);
+  const main = w.partOf ? workouts.find(x => x.id === w.partOf) : null;
+  if (main) return (
+    <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 12, marginTop: 12 }}>
+      <Text style={{ color: C.ink, fontWeight: '700' }}>Part of: {main.name}</Text>
+      <Small>Its time counts towards that session (e.g. as its warm-up), so it isn’t compared with the plan on its own.</Small>
+      <View style={{ flexDirection: 'row', gap: 18 }}>
+        <Link title={`Open ${main.name}`} onPress={() => router.push(`/review/${main.id}`)} />
+        <Link title="Unlink" onPress={() => onLink(w.id, null)} />
+      </View>
+    </View>
+  );
   return (
     <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 12, marginTop: 12 }}>
       <Text style={{ color: C.ink, fontWeight: '700' }}>
@@ -37,8 +51,10 @@ export function SessionLink({ w, plan, pd, workouts, onLink }) {
       {!open ? <Link title={pd ? 'Change link' : 'Link to a planned session'} onPress={() => setOpen(true)} /> : (
         <View style={{ marginTop: 4 }}>
           <Small>Which planned session was this? (a week either side)</Small>
-          {choices.map(d => <Choice key={d.date} on={pd?.date === d.date} title={d.title} sub={`${fmtDay(d.date)} · ${d.min} min${d.intensity ? ` · ${d.intensity}` : ''}`} onPress={() => pick(d.date)} />)}
+          {choices.map(d => <Choice key={d.id} on={pd?.id === d.id} title={d.title} sub={`${fmtDay(d.date)}${d.when ? ` ${d.when}` : ''} · ${d.min} min${d.intensity ? ` · ${d.intensity}` : ''}`} onPress={() => pick(d.id)} />)}
           {!choices.length && <Small style={{ marginTop: 6 }}>No planned sessions within a week of this one.</Small>}
+          {sameDay.length > 0 && <Small style={{ marginTop: 10 }}>Or was it part of another session that day, e.g. a warm-up recorded separately on your watch?</Small>}
+          {sameDay.map(x => <Choice key={'with' + x.id} title={`Part of ${x.name}`} sub={`${x.min ?? '?'} min${x.km ? ` · ${Math.round(x.km * 10) / 10} km` : ''} · its time is added to that session`} onPress={() => pick('with:' + x.id)} />)}
           <Choice on={manual === 'none'} title="Extra session: not part of the plan" onPress={() => pick('none')} />
           {manual && <Choice title="Let Pulse decide again" sub="Matches by date and sport" onPress={() => pick(null)} />}
           <Link title="Cancel" onPress={() => setOpen(false)} />

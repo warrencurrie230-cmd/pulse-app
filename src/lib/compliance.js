@@ -89,6 +89,8 @@ export function compareSession(pd, w) {
     const sets = w.sets || [];
     const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
     lifts = pd.items.map(it => {
+      // A warm-up done as its own watch activity, linked to this session, counts as done.
+      if (/warm[- ]?up/i.test(it.name) && w.parts?.length) return { name: it.name, plan: `${it.sets} × ${it.reps}`, actual: w.parts.map(p => `${p.name} ${p.min ?? '?'} min`).join(', '), status: 'go', frac: 1 };
       const done = sets.filter(s => norm(s.ex) === norm(it.name));
       const low = +(String(it.reps).match(/\d+/) || [0])[0];
       const hit = done.filter(s => !low || +(String(s.r).match(/\d+(?:\.\d+)?/) || [0])[0] >= low).length;
@@ -131,7 +133,7 @@ function assign(sessions, workouts) {
   const date = sessions[0]?.date;
   for (const s of sessions) {
     if (out[s.id]) continue;
-    const pool = workouts.filter(w => w.date === date && !LINKS[w.id] && !used.has(w.id) && sameSport(s, w))
+    const pool = workouts.filter(w => w.date === date && !LINKS[w.id] && !w.partOf && !used.has(w.id) && sameSport(s, w))
       .sort((a, b) => Math.abs((a.min || 0) - s.min) - Math.abs((b.min || 0) - s.min));
     if (pool[0]) { out[s.id] = pool[0]; used.add(pool[0].id); }
   }
@@ -148,7 +150,7 @@ export function matchFor(pd, workouts) {
 // The planned session a finished one belongs to (or null if it was extra).
 export function plannedFor(plan, w, workouts) {
   const l = LINKS[w.id];
-  if (l === 'none') return null;
+  if (l === 'none' || w.partOf) return null; // extra, or part of another session
   if (l) { const d = plan ? planSession(plan, l) : null; return d && d.type !== 'rest' ? d : null; }
   const day = plan ? planDays(plan, w.date) : [];
   if (!day.length) return null;
@@ -202,7 +204,7 @@ export function weekStatus(plan, workouts, monday) {
   });
   const all = days.flatMap(d => d.items.map(x => ({ ...x, k: d.k })));
   const matched = new Set(all.map(x => x.w?.id).filter(Boolean));
-  const extras = workouts.filter(w => w.date >= monday && w.date <= key(addDays(parse(monday), 6)) && !matched.has(w.id));
+  const extras = workouts.filter(w => w.date >= monday && w.date <= key(addDays(parse(monday), 6)) && !matched.has(w.id) && !w.partOf);
   const due = all.filter(x => x.k <= t);
   const done = due.filter(x => x.w);
   const scores = done.map(x => x.cmp?.score).filter(s => s != null);

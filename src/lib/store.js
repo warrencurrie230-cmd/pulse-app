@@ -148,7 +148,19 @@ export function DataProvider({ children }) {
     }
     // Sets and comments added in a session review replace what that session had for those exercises.
     const lifted = w => { const l = data.liftLog?.[w.id]; return l ? { ...w, sets: l.sets ?? w.sets, exNotes: l.notes || {} } : w; };
-    const all = [...data.workouts, ...data.activities].map(lifted).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+    // A session you linked as part of another (e.g. a rower warm-up done as its own watch activity) adds its
+    // time and load to that one, and isn't matched to the plan by itself.
+    const partsOf = {};
+    for (const [pid, to] of Object.entries(data.links || {})) if (String(to).startsWith('with:')) (partsOf[to.slice(5)] ||= []).push(pid);
+    const raw = [...data.workouts, ...data.activities], byId = Object.fromEntries(raw.map(w => [w.id, w]));
+    const joined = w => {
+      if (String(data.links?.[w.id] || '').startsWith('with:') && byId[data.links[w.id].slice(5)]) return { ...w, partOf: data.links[w.id].slice(5) };
+      const ps = (partsOf[w.id] || []).map(id => byId[id]).filter(Boolean);
+      if (!ps.length) return w;
+      const add = f => (w[f] != null || ps.some(p => p[f] != null) ? Math.round((w[f] || 0) + ps.reduce((a, p) => a + (p[f] || 0), 0)) : w[f]);
+      return { ...w, min: add('min'), load: add('load'), parts: ps.map(p => ({ id: p.id, name: p.name, sport: p.sport, min: p.min, km: p.km })) };
+    };
+    const all = raw.map(joined).map(lifted).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
     // Energy estimate for each day, unless you typed in a body battery from your Garmin app.
     const loads = loadByDay(all);
     for (const d of Object.keys(metrics)) {
@@ -284,7 +296,7 @@ export function DataProvider({ children }) {
       // Link a finished session to a planned session by hand: its id, 'none' (extra), or null (let Pulse decide).
       linkSession: (id, to) => update(d => {
         const l = { ...(d.links || {}) };
-        if (to && to !== 'none') for (const k of Object.keys(l)) if (l[k] === to) delete l[k]; // one activity per planned session
+        if (to && to !== 'none' && !String(to).startsWith('with:')) for (const k of Object.keys(l)) if (l[k] === to) delete l[k]; // one activity per planned session
         if (to) l[id] = to; else delete l[id];
         return { links: l };
       }),

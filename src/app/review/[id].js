@@ -122,6 +122,17 @@ export default function Review() {
           {bestsIn(data.bests, w.id).slice(0, 6).map(x => <Small key={x.sp + x.label}>{x.label}: {x.text} ({x.per} best)</Small>)}
         </Pressable>
       )}
+      {w.parts?.length > 0 && (
+        <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 12, marginTop: 12 }}>
+          <Text style={{ color: C.ink, fontWeight: '700' }}>Includes</Text>
+          {w.parts.map(x => (
+            <Pressable key={x.id} onPress={() => router.push(`/review/${x.id}`)} accessibilityRole="button" style={{ paddingVertical: 4 }}>
+              <Small>{x.name} · {x.min ?? '?'} min{x.km ? ` · ${Math.round(x.km * 10) / 10} km` : ''} ›</Small>
+            </Pressable>
+          ))}
+          <Small>Recorded separately on your watch and linked to this session; its time is included above.</Small>
+        </View>
+      )}
       <SessionLink w={w} plan={data.coachPlan} pd={pd} workouts={workouts} onLink={linkSession} />
       {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} w={w} onSaveLift={saveLift} /></>)}
 
