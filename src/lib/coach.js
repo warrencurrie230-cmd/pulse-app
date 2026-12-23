@@ -80,7 +80,7 @@ export function suggest(workouts, ex, sets, reps, w0) {
 export function summary(w) {
   if (w.sets?.length) {
     const vol = w.sets.reduce((s, x) => s + (+x.w || 0) * (+x.r || 0), 0);
-    return `${w.sets.length} sets${vol ? ' · ' + Math.round(vol).toLocaleString() + ' kg lifted' : ''}`;
+    return [w.merged?.length && w.min && `${w.min} min`, w.merged?.length && w.hr && `${w.hr} bpm avg`, `${w.sets.length} sets`, vol && `${Math.round(vol).toLocaleString()} kg lifted`].filter(Boolean).join(' · ');
   }
   return [w.km && w.km + ' km', w.min && w.min + ' min', w.hr && w.hr + ' bpm avg', w.rpe && 'effort ' + w.rpe + '/10', w.load && 'load ' + w.load]
     .filter(Boolean).join(' · ');

@@ -147,12 +147,25 @@ export function DataProvider({ children }) {
       for (const [f, v] of Object.entries(m)) if (v != null) metrics[d][f] = v;
     }
     // Sets and comments added in a session review replace what that session had for those exercises.
-    const lifted = w => { const l = data.liftLog?.[w.id]; return l ? { ...w, sets: l.sets ?? w.sets, exNotes: l.notes || {} } : w; };
+    const lifted = w => { const l = data.liftLog?.[w.id] ?? (w.merged || []).map(m => data.liftLog?.[m.id]).find(Boolean); return l ? { ...w, sets: l.sets ?? w.sets, exNotes: l.notes || {} } : w; };
     // A session you linked as part of another (e.g. a rower warm-up done as its own watch activity) adds its
     // time and load to that one, and isn't matched to the plan by itself.
     const partsOf = {};
     for (const [pid, to] of Object.entries(data.links || {})) if (String(to).startsWith('with:')) (partsOf[to.slice(5)] ||= []).push(pid);
     const raw = [...data.workouts, ...data.activities], byId = Object.fromEntries(raw.map(w => [w.id, w]));
+    // Merged: the same session recorded twice (e.g. the Pulse workout timer and your watch). The copy you merged
+    // disappears; the one kept takes its sets, effort and notes, and keeps the watch's time and heart rate.
+    const mergedFrom = {};
+    for (const [pid, to] of Object.entries(data.links || {})) if (String(to).startsWith('merge:') && byId[to.slice(6)]) (mergedFrom[to.slice(6)] ||= []).push(pid);
+    const absorb = w => {
+      const ms = (mergedFrom[w.id] || []).map(id => byId[id]).filter(Boolean);
+      if (!ms.length) return w;
+      const pick = f => w[f] ?? ms.find(m => m[f] != null)?.[f];
+      const named = w.source === 'intervals' ? ms.find(m => m.source !== 'intervals') : null; // your own name beats the watch's "Strength"
+      return { ...w, name: named?.name || w.name, km: pick('km'), hr: pick('hr'), rpe: pick('rpe'),
+        sets: w.sets?.length ? w.sets : ms.find(m => m.sets?.length)?.sets, note: [w.note, ...ms.map(m => m.note)].filter(Boolean).join(' · ') || undefined,
+        merged: ms.map(m => ({ id: m.id, name: m.name, sets: m.sets?.length || 0, min: m.min, source: m.source })) };
+    };
     const joined = w => {
       if (String(data.links?.[w.id] || '').startsWith('with:') && byId[data.links[w.id].slice(5)]) return { ...w, partOf: data.links[w.id].slice(5) };
       const ps = (partsOf[w.id] || []).map(id => byId[id]).filter(Boolean);
@@ -160,7 +173,7 @@ export function DataProvider({ children }) {
       const add = f => (w[f] != null || ps.some(p => p[f] != null) ? Math.round((w[f] || 0) + ps.reduce((a, p) => a + (p[f] || 0), 0)) : w[f]);
       return { ...w, min: add('min'), load: add('load'), parts: ps.map(p => ({ id: p.id, name: p.name, sport: p.sport, min: p.min, km: p.km })) };
     };
-    const all = raw.map(joined).map(lifted).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+    const all = raw.filter(w => !(String(data.links?.[w.id] || '').startsWith('merge:') && byId[data.links[w.id].slice(6)])).map(absorb).map(joined).map(lifted).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
     // Energy estimate for each day, unless you typed in a body battery from your Garmin app.
     const loads = loadByDay(all);
     for (const d of Object.keys(metrics)) {
@@ -301,10 +314,28 @@ export function DataProvider({ children }) {
       // Link a finished session to a planned session by hand: its id, 'none' (extra), or null (let Pulse decide).
       linkSession: (id, to) => update(d => {
         const l = { ...(d.links || {}) };
-        if (to && to !== 'none' && !String(to).startsWith('with:')) for (const k of Object.keys(l)) if (l[k] === to) delete l[k]; // one activity per planned session
+        if (to && to !== 'none' && !/^(with|merge):/.test(String(to))) for (const k of Object.keys(l)) if (l[k] === to) delete l[k]; // one activity per planned session
         if (to) l[id] = to; else delete l[id];
         return { links: l };
       }),
+      // Merge two copies of one session. The watch's copy is kept (it has the time and heart rate);
+      // the other one's sets, plan link, how-it-felt and coach review move across if the kept one has none.
+      mergeSessions: (aId, bId) => {
+        const a = byId[aId], b = byId[bId];
+        if (!a || !b) return null;
+        const watch = x => x.source === 'intervals';
+        const keep = watch(a) && !watch(b) ? a : watch(b) && !watch(a) ? b : (a.min || 0) >= (b.min || 0) ? a : b, gone = keep === a ? b : a;
+        update(d => {
+          const l = { ...(d.links || {}) }, old = l[gone.id];
+          if (old && !/^(with|merge):/.test(old) && old !== 'none' && !l[keep.id]) l[keep.id] = old;
+          l[gone.id] = 'merge:' + keep.id;
+          for (const k of Object.keys(l)) if (l[k] === 'with:' + gone.id) l[k] = 'with:' + keep.id;
+          const move = f => (d[f]?.[gone.id] && !d[f]?.[keep.id] ? { [f]: { ...d[f], [keep.id]: d[f][gone.id] } } : {});
+          return { links: l, ...move('feel'), ...move('coachReviews'), ...move('liftLog') };
+        });
+        return keep.id;
+      },
+      unmerge: id => update(d => { const l = { ...(d.links || {}) }; if (String(l[id] || '').startsWith('merge:')) delete l[id]; return { links: l }; }),
       // Your own race results, used for race-time predictions.
       saveResult: r => update(d => ({ results: [...(d.results || []).filter(x => x.id !== r.id), r].sort((a, b) => b.date.localeCompare(a.date)) })),
       deleteResult: id => update(d => ({ results: (d.results || []).filter(x => x.id !== id) })),

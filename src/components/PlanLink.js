@@ -90,3 +90,33 @@ export function DayLink({ pd, match, workouts, onLink }) {
     </View>
   );
 }
+
+// Merge: the same session recorded twice (Pulse's workout timer and your watch, or an app and a bike computer).
+export function MergeLink({ w, workouts, onMerge, onUnmerge, startOpen }) {
+  const [open, setOpen] = useState(!!startOpen);
+  const same = workouts.filter(x => x.date === w.date && x.id !== w.id && !x.partOf);
+  if (w.merged?.length) return (
+    <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 12, marginTop: 12 }}>
+      <Text style={{ color: C.ink, fontWeight: '700' }}>Merged into one session</Text>
+      {w.merged.map(m => (
+        <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Small style={{ flex: 1 }}>Includes “{m.name}”{m.sets ? ` (${m.sets} sets logged in Pulse)` : m.min ? ` (${m.min} min)` : ''}{m.source === 'intervals' ? ' from your watch' : ''}.</Small>
+          <Link title="Unmerge" onPress={() => onUnmerge(m.id)} />
+        </View>
+      ))}
+    </View>
+  );
+  if (!same.length) return null;
+  return (
+    <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 12, marginTop: 12 }}>
+      <Text style={{ color: C.ink, fontWeight: '700' }}>Same session recorded twice?</Text>
+      <Small>e.g. you logged it with Pulse’s workout timer and your watch recorded it too. Merging makes it one session: your watch’s time and heart rate, plus the sets you logged. Nothing is deleted; you can unmerge it.</Small>
+      {!open ? <Link title="Merge with another session" onPress={() => setOpen(true)} /> : (
+        <View style={{ marginTop: 4 }}>
+          {same.map(x => <Choice key={x.id} title={`Merge with ${x.name}`} sub={`${x.min ?? '?'} min${x.sets?.length ? ` · ${x.sets.length} sets` : ''}${x.hr ? ` · ${x.hr} bpm` : ''}${x.source === 'intervals' ? ' · from your watch' : ' · logged in Pulse'}`} onPress={() => { const keep = onMerge(w.id, x.id); setOpen(false); if (keep && keep !== w.id) router.replace(`/review/${keep}`); }} />)}
+          <Link title="Cancel" onPress={() => setOpen(false)} />
+        </View>
+      )}
+    </View>
+  );
+}

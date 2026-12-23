@@ -261,7 +261,7 @@ export function buildReport(w, ctx) {
   }
 
   const dup = duplicateOf(w, workouts);
-  if (dup) rep.dup = `This looks like the same session as “${dup.name}” (${clock(dup.t)}, ${dup.min} min), recorded twice, e.g. by an app and your bike computer. If it is, delete one copy in Strava or intervals.icu so your totals are right.`;
+  if (dup) rep.dup = `This looks like the same session as “${dup.name}” (${clock(dup.t)}, ${dup.min} min), recorded twice, e.g. by an app and your bike computer. If it is, tap “Merge with another session” below so it only counts once.`;
   return rep;
 }
 

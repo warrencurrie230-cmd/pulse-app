@@ -1,7 +1,7 @@
 // SESSION REVIEW: how it went, how it felt, and what next. Opens after you finish a session.
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useData } from '../../lib/store';
 import { readCoachReview, reviewSession, sessionText } from '../../lib/review';
 import { COACH_URL, sportOf } from '../../lib/coachplan';
@@ -14,7 +14,7 @@ import { bestsIn } from '../../lib/bests';
 import { buildReport, watchSets } from '../../lib/sessionreport';
 import { printReport, shareReport } from '../../lib/sharereport';
 import { SessionReport } from '../../components/SessionReport';
-import { SessionLink } from '../../components/PlanLink';
+import { MergeLink, SessionLink } from '../../components/PlanLink';
 import { SessionMap } from '../../components/Conditions';
 import { conditionsSummary, conditionsText, routeFromTrack } from '../../lib/conditions';
 import { LapsCard } from '../../components/Laps';
@@ -60,8 +60,8 @@ function CoachReview({ r }) {
 const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
 
 export default function Review() {
-  const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather, saveLift, gconn, loadGarminActivity } = useData();
+  const { id, merge } = useLocalSearchParams();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather, saveLift, gconn, loadGarminActivity, mergeSessions, unmerge } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -76,6 +76,8 @@ export default function Review() {
   const route = streams?.st?.route;
   useEffect(() => { if (w && route?.length) loadConditions(w, route); }, [w, route, loadConditions]);
   useEffect(() => { if (w && gconn && (w.type === 'strength' || w.sets?.length)) loadGarminActivity(w); }, [w, gconn, loadGarminActivity]);
+  const into = String(data.links?.[id] || '').startsWith('merge:') ? data.links[id].slice(6) : null; // merged into another session
+  if (!w && into && workouts.some(x => x.id === into)) return <Redirect href={`/review/${into}`} />;
   if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
 
   const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
@@ -143,6 +145,7 @@ export default function Review() {
           <Small>Recorded separately on your watch and linked to this session; its time is included above.</Small>
         </View>
       )}
+      <MergeLink key={'m' + id} w={w} workouts={workouts} onMerge={mergeSessions} onUnmerge={unmerge} startOpen={merge === '1'} />
       <SessionLink w={w} plan={data.coachPlan} pd={pd} workouts={workouts} onLink={linkSession} />
       {cmp && !gym && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} w={w} onSaveLift={saveLift} /></>)}
 

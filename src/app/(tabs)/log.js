@@ -10,6 +10,9 @@ export default function Log() {
   const { workouts, deleteWorkout, creds, sync, runSync, data } = useData();
   const fromIcu = workouts.filter(w => w.source === 'intervals').length;
 
+  // A session you logged in Pulse and one your watch recorded, same day and same kind: probably the same session.
+  const kindOf = x => (x.type === 'strength' || x.sets?.length ? 'gym' : x.type);
+  const twin = w => workouts.find(x => x.id !== w.id && x.date === w.date && !x.partOf && kindOf(x) === kindOf(w) && (x.source === 'intervals') !== (w.source === 'intervals'));
   const remove = w => {
     if (Platform.OS === 'web') return deleteWorkout(w.id);
     Alert.alert('Delete workout?', `${w.name} on ${fmtDay(w.date)}`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => deleteWorkout(w.id) }]);
@@ -44,6 +47,9 @@ export default function Log() {
             <H3>{w.name}</H3>
             <Small>{fmtDay(w.date)} · {summary(w)}</Small>
             {w.note ? <Text style={{ fontSize: 14, color: C.ink }}>{w.note}</Text> : null}
+            {w.merged?.length ? <Small style={{ fontSize: 12 }}>🔗 merged: {w.source === 'intervals' ? 'your watch' : 'Pulse'} + {w.merged.map(m => (m.source === 'intervals' ? 'your watch' : 'your Pulse log')).join(' + ')}</Small> : twin(w) ? (
+              <Pressable onPress={() => router.push(`/review/${w.id}?merge=1`)} accessibilityRole="button" hitSlop={6}><Small style={{ fontSize: 12, color: C.coral, fontWeight: '700' }}>🔗 Same session as “{twin(w).name}”? Merge ›</Small></Pressable>
+            ) : null}
             <Small style={{ fontSize: 12, color: data.feel?.[w.id] ? C.mute : C.coral }}>{w.source === 'intervals' ? 'from intervals.icu · ' : ''}{data.coachReviews?.[w.id] ? `coach ${'★'.repeat(data.coachReviews[w.id].rating)} · see review ›` : data.feel?.[w.id]?.rpe ? `felt ${data.feel[w.id].rpe}/10 · see review ›` : 'Review this session ›'}</Small>
           </Pressable>
           {w.source !== 'intervals' && (
