@@ -15,9 +15,9 @@ export function holdSecs(reps) {
 // what a side is called ('side', 'leg' or 'arm'), or null when both sides work together.
 export function perSide(name, reps, tip) {
   const all = `${name} ${reps} ${tip || ''}`.toLowerCase();
-  const one = /side[- ]?plank|copenhagen|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack|single[- ](leg|arm)|one[- ](leg|arm)|suitcase|\b(each|per)\s*(side|leg|arm)\b|\/\s*(side|leg|arm)\b|\b(left|right)\s*(and|\/|&)\s*(left|right)\b/.test(all);
+  const one = /side[- ]?plank|copenhagen|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack|\b(1|one|single)[- ]?(arm|hand)(ed)?\b|unilateral|renegade row|landmine press|meadows row|kroc row|single[- ](leg|arm)|one[- ](leg|arm)|suitcase|\b(each|per)\s*(side|leg|arm)\b|\/\s*(side|leg|arm)\b|\b(left|right)\s*(and|\/|&)\s*(left|right)\b/.test(all);
   if (!one) return null;
-  return /\b(each|per|single|one)[- ]?leg\b|\/\s*leg\b|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack/.test(all) ? 'leg' : /\b(each|per|single|one)[- ]?arm\b|\/\s*arm\b/.test(all) ? 'arm' : 'side';
+  return /\b(each|per|single|one)[- ]?leg\b|\/\s*leg\b|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack/.test(all) ? 'leg' : /\b(each|per|single|one|1)[- ]?(arm|hand)(ed)?\b|\/\s*arm\b|renegade row|landmine press|meadows row|kroc row/.test(all) ? 'arm' : 'side';
 }
 
 // Rest from the coach's text ("90s", "2 min", "60-90s", "1-2 min"): the low end.
