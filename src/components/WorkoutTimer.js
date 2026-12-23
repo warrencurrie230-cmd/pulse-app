@@ -15,13 +15,17 @@ function Btn({ title, onPress, light, wide }) {
 
 // Full-screen countdown for a timed set.
 export function HoldScreen({ timer, left, name, setNo, sets, onDone, onStop, onPause }) {
-  const ready = timer.kind === 'ready';
+  // A switch between sides counts down like "get ready".
+  const ready = timer.kind === 'ready' || timer.kind === 'switch';
   const paused = timer.paused != null;
+  const sideName = timer.side ? `${timer.part === 2 ? 'Right' : 'Left'} ${timer.side}` : null;
+  const title = timer.kind === 'switch' ? `Switch to your right ${timer.side}` : ready ? `Get ready${sideName ? ` · ${sideName}` : ''}` : paused ? 'Paused' : `Hold${sideName ? ` · ${sideName}` : ''}`;
   const pct = ready ? 0 : Math.min(1, Math.max(0, 1 - left / timer.total));
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: ready ? C.ink : C.plum, padding: 24, justifyContent: 'center', alignItems: 'center' }} accessibilityViewIsModal>
       <Text style={{ color: '#fff', opacity: 0.8, fontSize: 16, fontWeight: '600' }}>{name} · set {setNo} of {sets}</Text>
-      <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 8 }}>{ready ? 'Get ready' : paused ? 'Paused' : 'Hold'}</Text>
+      <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 8, textAlign: 'center' }}>{title}</Text>
+      {timer.side && <Text style={{ color: '#fff', opacity: 0.8, marginTop: 4 }}>{timer.part === 2 ? `2 of 2 · then rest` : `1 of 2 · then the right ${timer.side}`}</Text>}
       <Text accessibilityLiveRegion="polite" style={{ color: '#fff', fontSize: ready ? 120 : 96, fontWeight: '800', fontVariant: ['tabular-nums'], marginVertical: 10 }}>
         {ready ? Math.max(1, Math.ceil(left)) : clock(left)}
       </Text>

@@ -7,7 +7,7 @@ import { workoutById } from '../../lib/coachplan';
 import { readiness, suggest } from '../../lib/coach';
 import { today } from '../../lib/dates';
 import { Button, C, Field, H3, Row, Small, s } from '../../components/ui';
-import { beep, clock, holdSecs, keepAwake, msNow, restSecs, unlockSound } from '../../lib/timer';
+import { beep, clock, holdSecs, keepAwake, msNow, perSide, restSecs, unlockSound } from '../../lib/timer';
 import { HoldScreen, RestBar } from '../../components/WorkoutTimer';
 
 // For a range like "6-8", start the box at the low end; you type what you actually did.
@@ -26,7 +26,7 @@ export default function Workout() {
       const sg = suggest(workouts, n, sets, reps, w0);
       const hold = holdSecs(reps);
       return {
-        n, hold, rest: restSecs(rest, !!hold), why: tip ? `${sg.why} · ${tip}` : sg.why,
+        n, hold, side: hold ? perSide(n, reps, tip) : null, rest: restSecs(rest, !!hold), why: tip ? `${sg.why} · ${tip}` : sg.why,
         sets: Array.from({ length: cut ? Math.max(1, sets - 1) : sets }, () => ({ w: sg.w ? String(sg.w) : '', r: hold ? String(hold) : firstRep(reps), done: false })),
       };
     });
@@ -36,7 +36,8 @@ export default function Workout() {
   if (!ex && t?.items) setEx(build());
   const [cardio, setCardio] = useState({ min: t ? String(t.min) : '', km: '', hr: '', rpe: '' });
   const [err, setErr] = useState(null);
-  // timer: { kind: 'ready' | 'hold' | 'rest', end, total, i, j, paused (seconds left while paused) }
+  // timer: { kind: 'ready' | 'hold' | 'switch' | 'rest', end, total, i, j, paused (seconds left while paused),
+  //   side (what a side is called, for holds done one side at a time), part (1 = left, 2 = right), held1 }
   const [timer, setTimer] = useState(null);
   const [now, setNow] = useState(msNow);
 
@@ -62,6 +63,12 @@ export default function Workout() {
     const secs = list[i].rest;
     setTimer({ kind: 'rest', end: msNow() + secs * 1000, total: secs, i: nx[0], j: nx[1] });
   };
+  // One side done: 5 seconds to switch, then the other side. Both done: the set is saved with the shorter hold.
+  const SWITCH = 5;
+  const endHold = (tm, held) => {
+    if (tm.side && tm.part !== 2) { setTimer({ ...tm, kind: 'switch', part: 2, held1: held, end: msNow() + SWITCH * 1000, total: SWITCH, paused: null }); return; }
+    finishHold(tm, tm.side ? Math.min(tm.held1 ?? held, held) : held);
+  };
   const finishHold = (tm, held) => {
     const secs = Math.max(1, Math.round(held));
     const list = ex.map((e, a) => a !== tm.i ? e : { ...e, sets: e.sets.map((x, b) => b !== tm.j ? x : { ...x, r: String(secs), done: true }) });
@@ -79,8 +86,8 @@ export default function Workout() {
       const left = (timer.end - n) / 1000, sec = Math.ceil(left);
       if (left > 0 && sec <= 3 && sec !== lastBeep) { lastBeep = sec; beep('tick'); }
       if (left > 0) return;
-      if (timer.kind === 'ready') { beep('go'); setTimer({ ...timer, kind: 'hold', end: n + timer.hold * 1000, total: timer.hold }); }
-      else if (timer.kind === 'hold') { beep('end'); finishHold(timer, timer.total); }
+      if (timer.kind === 'ready' || timer.kind === 'switch') { beep('go'); setTimer({ ...timer, kind: 'hold', end: n + timer.hold * 1000, total: timer.hold }); }
+      else if (timer.kind === 'hold') { beep('end'); endHold(timer, timer.total); }
       else { beep('go'); setTimer(null); }
     }, 200);
     return () => clearInterval(id);
@@ -109,11 +116,11 @@ export default function Workout() {
   const startHold = (i, j, x) => {
     unlockSound();
     const secs = parseInt(x.r, 10) || ex[i].hold;
-    setTimer({ kind: 'ready', end: msNow() + 3000, total: 3, hold: secs, i, j });
+    setTimer({ kind: 'ready', end: msNow() + 3000, total: 3, hold: secs, i, j, side: ex[i].side, part: 1 });
   };
   const left = timer ? (timer.paused != null ? timer.paused : Math.max(0, (timer.end - now) / 1000)) : 0;
   const nx = timer?.kind === 'rest' && ex ? ex[timer.i] : null;
-  const nextLabel = nx ? `${nx.n}, set ${timer.j + 1} of ${nx.sets.length}${nx.hold ? ` · ${nx.sets[timer.j].r} s hold` : ` · ${nx.sets[timer.j].w ? `${nx.sets[timer.j].w} kg × ` : ''}${nx.sets[timer.j].r}`}` : null;
+  const nextLabel = nx ? `${nx.n}, set ${timer.j + 1} of ${nx.sets.length}${nx.hold ? ` · ${nx.sets[timer.j].r} s hold${nx.side ? ` each ${nx.side}` : ''}` : ` · ${nx.sets[timer.j].w ? `${nx.sets[timer.j].w} kg × ` : ''}${nx.sets[timer.j].r}`}` : null;
   const allDone = ex && ex.every(e => e.sets.every(x => x.done));
 
   return (
@@ -127,7 +134,7 @@ export default function Workout() {
           <Small>{e.why}</Small>
           <Small>Rest {clock(e.rest)} between sets</Small>
           <Row style={{ marginTop: 8, flexWrap: 'nowrap' }}>
-            <Text style={[s.small, { width: 48 }]} /><Text style={[s.small, { flex: 1 }]}>kg</Text><Text style={[s.small, { flex: 1 }]}>{e.hold ? 'seconds' : 'reps'}</Text>{e.hold && <View style={{ width: 58 }} />}<View style={{ width: 46 }} />
+            <Text style={[s.small, { width: 48 }]} /><Text style={[s.small, { flex: 1 }]}>kg</Text><Text style={[s.small, { flex: 1 }]}>{e.hold ? (e.side ? `secs each ${e.side}` : 'seconds') : 'reps'}</Text>{e.hold && <View style={{ width: 58 }} />}<View style={{ width: 46 }} />
           </Row>
           {e.sets.map((x, j) => (
             <Row key={j} style={{ marginTop: 8, flexWrap: 'nowrap' }}>
@@ -174,7 +181,7 @@ export default function Workout() {
     {timer && timer.kind !== 'rest' && (
       <HoldScreen timer={timer} left={left} name={ex[timer.i].n} setNo={timer.j + 1} sets={ex[timer.i].sets.length}
         onPause={() => setTimer(tm => (tm.paused != null ? { ...tm, end: msNow() + tm.paused * 1000, paused: null } : { ...tm, paused: Math.max(0, (tm.end - msNow()) / 1000) }))}
-        onDone={() => { const l = timer.paused != null ? timer.paused : Math.max(0, (timer.end - msNow()) / 1000); finishHold(timer, timer.total - l); }}
+        onDone={() => { const l = timer.paused != null ? timer.paused : Math.max(0, (timer.end - msNow()) / 1000); endHold(timer, timer.total - l); }}
         onStop={() => setTimer(null)} />
     )}
     </View>
