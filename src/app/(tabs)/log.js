@@ -12,7 +12,9 @@ export default function Log() {
 
   // A session you logged in Pulse and one your watch recorded, same day and same kind: probably the same session.
   const kindOf = x => (x.type === 'strength' || x.sets?.length ? 'gym' : x.type);
-  const twin = w => workouts.find(x => x.id !== w.id && x.date === w.date && !x.partOf && kindOf(x) === kindOf(w) && (x.source === 'intervals') !== (w.source === 'intervals'));
+  const overlap = (a, b) => a.t && b.t && a.min && b.min && Math.min(a.t + a.min * 6e4, b.t + b.min * 6e4) - Math.max(a.t, b.t) > Math.min(a.min, b.min) * 6e4 * 0.5;
+  // Or two recordings of one session from different apps (e.g. MyWhoosh and your watch) that overlap in time.
+  const twin = w => workouts.find(x => x.id !== w.id && x.date === w.date && !x.partOf && kindOf(x) === kindOf(w) && ((x.source === 'intervals') !== (w.source === 'intervals') || overlap(x, w)));
   const remove = w => {
     if (Platform.OS === 'web') return deleteWorkout(w.id);
     Alert.alert('Delete workout?', `${w.name} on ${fmtDay(w.date)}`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => deleteWorkout(w.id) }]);
@@ -47,7 +49,7 @@ export default function Log() {
             <H3>{w.name}</H3>
             <Small>{fmtDay(w.date)} · {summary(w)}</Small>
             {w.note ? <Text style={{ fontSize: 14, color: C.ink }}>{w.note}</Text> : null}
-            {w.merged?.length ? <Small style={{ fontSize: 12 }}>🔗 merged: {w.source === 'intervals' ? 'your watch' : 'Pulse'} + {w.merged.map(m => (m.source === 'intervals' ? 'your watch' : 'your Pulse log')).join(' + ')}</Small> : twin(w) ? (
+            {w.merged?.length ? <Small style={{ fontSize: 12 }}>🔗 merged with {w.merged.map(m => (m.source === 'intervals' ? `“${m.name}”` : 'your Pulse log')).join(' + ')}</Small> : twin(w) ? (
               <Pressable onPress={() => router.push(`/review/${w.id}?merge=1`)} accessibilityRole="button" hitSlop={6}><Small style={{ fontSize: 12, color: C.coral, fontWeight: '700' }}>🔗 Same session as “{twin(w).name}”? Merge ›</Small></Pressable>
             ) : null}
             <Small style={{ fontSize: 12, color: data.feel?.[w.id] ? C.mute : C.coral }}>{w.source === 'intervals' ? 'from intervals.icu · ' : ''}{data.coachReviews?.[w.id] ? `coach ${'★'.repeat(data.coachReviews[w.id].rating)} · see review ›` : data.feel?.[w.id]?.rpe ? `felt ${data.feel[w.id].rpe}/10 · see review ›` : 'Review this session ›'}</Small>

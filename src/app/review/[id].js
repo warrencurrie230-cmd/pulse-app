@@ -59,6 +59,16 @@ function CoachReview({ r }) {
 
 const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
 
+// Fill the lines (heart rate, speed, power, cadence) one recording lacks from the other, stretched to fit its length.
+function combineStreams(mine, theirs) {
+  if (!theirs?.st?.t?.length) return mine;
+  if (!mine?.st?.t?.length) return theirs;
+  const has = (st, k) => Array.isArray(st[k]) && st[k].some(v => v != null);
+  const st = { ...mine.st }, n = st.t.length, m = theirs.st.t.length;
+  for (const k of ['hr', 'v', 'w', 'cad']) if (!has(st, k) && has(theirs.st, k)) st[k] = st.t.map((_, i) => theirs.st[k][Math.round((i / Math.max(1, n - 1)) * (m - 1))] ?? null);
+  return { ...mine, st };
+}
+
 export default function Review() {
   const { id, merge } = useLocalSearchParams();
   const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather, saveLift, gconn, loadGarminActivity, mergeSessions, unmerge } = useData();
@@ -71,8 +81,11 @@ export default function Review() {
   const [shown, setShown] = useState(null);
   const laps = data.laps?.[id];
   useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadLaps(id, false, w.sport); }, [id, w?.source, w?.type, w?.sport, loadLaps]);
-  const streams = data.streams?.[id];
+  // A merged session (e.g. MyWhoosh + your watch): lines one copy is missing, like heart rate, come from the other.
+  const otherId = w?.merged?.find(m => m.source === 'intervals')?.id;
+  const streams = combineStreams(data.streams?.[id], otherId ? data.streams?.[otherId] : null);
   useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadStreams(id); }, [id, w?.source, w?.type, loadStreams]);
+  useEffect(() => { if (otherId) loadStreams(otherId); }, [otherId, loadStreams]);
   const route = streams?.st?.route;
   useEffect(() => { if (w && route?.length) loadConditions(w, route); }, [w, route, loadConditions]);
   useEffect(() => { if (w && gconn && (w.type === 'strength' || w.sets?.length)) loadGarminActivity(w); }, [w, gconn, loadGarminActivity]);

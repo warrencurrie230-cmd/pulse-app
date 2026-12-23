@@ -163,7 +163,10 @@ export function DataProvider({ children }) {
       if (!ms.length) return w;
       const pick = f => w[f] ?? ms.find(m => m[f] != null)?.[f];
       const named = w.source === 'intervals' ? ms.find(m => m.source !== 'intervals') : null; // your own name beats the watch's "Strength"
-      return { ...w, name: named?.name || w.name, km: pick('km'), hr: pick('hr'), rpe: pick('rpe'),
+      // Anything the kept copy is missing (heart rate, power, cadence, zones…) is filled in from the other copy.
+      const fill = {};
+      for (const m of ms) for (const [f, v] of Object.entries(m)) if (v != null && w[f] == null && fill[f] == null && !['id', 'name', 'source', 'date', 't', 'kmEst'].includes(f)) fill[f] = v;
+      return { ...w, ...fill, name: named?.name || w.name, km: pick('km'), hr: pick('hr'), rpe: pick('rpe'),
         sets: w.sets?.length ? w.sets : ms.find(m => m.sets?.length)?.sets, note: [w.note, ...ms.map(m => m.note)].filter(Boolean).join(' · ') || undefined,
         merged: ms.map(m => ({ id: m.id, name: m.name, sets: m.sets?.length || 0, min: m.min, source: m.source })) };
     };
@@ -328,7 +331,7 @@ export function DataProvider({ children }) {
         const a = byId[aId], b = byId[bId];
         if (!a || !b) return null;
         const watch = x => x.source === 'intervals';
-        const keep = watch(a) && !watch(b) ? a : watch(b) && !watch(a) ? b : (a.min || 0) >= (b.min || 0) ? a : b, gone = keep === a ? b : a;
+        const keep = watch(a) && !watch(b) ? a : watch(b) && !watch(a) ? b : !!a.km !== !!b.km ? (a.km ? a : b) : (a.min || 0) >= (b.min || 0) ? a : b, gone = keep === a ? b : a;
         update(d => {
           const l = { ...(d.links || {}) }, old = l[gone.id];
           if (old && !/^(with|merge):/.test(old) && old !== 'none' && !l[keep.id]) l[keep.id] = old;

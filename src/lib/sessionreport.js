@@ -251,7 +251,7 @@ export function buildReport(w, ctx) {
     };
     const km = month.reduce((a, x) => a + (x.km || 0), 0), mins = month.reduce((a, x) => a + (x.min || 0), 0);
     const planned = (plan?.days || []).filter(d => d.date.slice(0, 7) === w.date.slice(0, 7) && d.type === (k === 'gym' ? 'strength' : k)).reduce((a, d) => a + (d.min || 0), 0);
-    rep.tracker.foot = `${monthName(w.date).charAt(0) + monthName(w.date).slice(1).toLowerCase()} so far: ${k === 'gym' ? `${month.length} session${month.length > 1 ? 's' : ''}, ${mins} min` : `${isSwim ? `${(km).toFixed(1)} km` : kmTxt(km)} in ${month.length} ${k === 'bike' ? 'rides' : k === 'swim' ? 'swims' : 'runs'}, ${Math.round(mins / 6) / 10} h`}${planned ? `. Planned for the month: ${Math.round(planned / 6) / 10} h` : ''}.`;
+    rep.tracker.foot = `${monthName(w.date).charAt(0) + monthName(w.date).slice(1).toLowerCase()} so far: ${k === 'gym' ? `${month.length} session${month.length > 1 ? 's' : ''}, ${mins} min` : `${isSwim ? `${(km).toFixed(1)} km` : kmTxt(km)} in ${month.length} ${k === 'bike' ? 'ride' : k === 'swim' ? 'swim' : 'run'}${month.length > 1 ? 's' : ''}, ${Math.round(mins / 6) / 10} h`}${planned ? `. Planned for the month: ${Math.round(planned / 6) / 10} h` : ''}.`;
   }
 
   // Race predictions.
