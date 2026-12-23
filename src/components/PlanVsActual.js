@@ -79,11 +79,12 @@ export function PlanVsActual({ cmp }) {
             <Row key={l.name} style={{ flexWrap: 'nowrap', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line, alignItems: 'flex-start' }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: C.ink, fontSize: 14, fontWeight: '600' }}>{l.name}</Text>
-                <Small style={{ fontSize: 12 }}>{l.extra ? `Extra, not in the plan · ${l.actual}` : `Planned ${l.plan} · done ${l.actual}`}</Small>
+                <Small style={{ fontSize: 12 }}>{l.extra ? `Extra, not in the plan · ${l.actual}` : `Planned ${l.plan} · ${l.actual === 'not logged' ? 'no sets logged' : `you did ${l.actual}`}`}</Small>
               </View>
               <Text style={{ width: 22, textAlign: 'right', color: MARK[l.status][1], fontWeight: '800' }}>{MARK[l.status][0]}</Text>
             </Row>
           ))}
+          <Small style={{ marginTop: 6 }}>Only sets logged in Pulse’s workout screen (Train → Start) are counted. ✗ means no sets were logged for that exercise, not necessarily that you skipped it. Your watch records the time, not the exercises.</Small>
         </View>
       )}
       {!cmp.zones && ['run', 'bike', 'swim'].includes(pd.type) && <Small style={{ marginTop: 10 }}>No zone data for this session yet, so intensity can’t be compared. It comes with heart rate, pace or power from your watch.</Small>}

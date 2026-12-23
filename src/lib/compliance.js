@@ -93,7 +93,7 @@ export function compareSession(pd, w) {
       const hit = done.filter(s => !low || +s.r >= low).length;
       const top = Math.max(0, ...done.map(s => +s.w || 0));
       const status = !done.length ? 'low' : done.length >= it.sets && hit >= it.sets ? 'go' : 'mid';
-      return { name: it.name, plan: `${it.sets} × ${it.reps}${it.weight ? ` @ ${it.weight} kg` : ''}`, actual: done.length ? `${done.length} × ${done.map(s => s.r).join(', ')}${top ? ` @ ${top} kg` : ''}` : 'not done', status, frac: Math.min(1, hit / it.sets) };
+      return { name: it.name, plan: `${it.sets} × ${it.reps}${it.weight ? ` @ ${it.weight} kg` : ''}`, actual: done.length ? `${done.length} × ${done.map(s => s.r).join(', ')}${top ? ` @ ${top} kg` : ''}` : 'not logged', status, frac: Math.min(1, hit / it.sets) };
     });
     const extra = [...new Set(w.sets.map(s => s.ex))].filter(ex => !pd.items.some(it => norm(it.name) === norm(ex)));
     lifts.push(...extra.map(ex => ({ name: ex, plan: 'not planned', actual: `${w.sets.filter(s => s.ex === ex).length} set${w.sets.filter(s => s.ex === ex).length > 1 ? 's' : ''}`, status: 'mid', extra: true })));
