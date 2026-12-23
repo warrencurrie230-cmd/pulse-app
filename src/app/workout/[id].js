@@ -7,7 +7,7 @@ import { workoutById } from '../../lib/coachplan';
 import { readiness, suggest } from '../../lib/coach';
 import { today } from '../../lib/dates';
 import { Button, C, Field, H3, Row, Small, s } from '../../components/ui';
-import { beep, clock, holdSecs, keepAwake, msNow, perSide, restSecs, unlockSound } from '../../lib/timer';
+import { alternates, beep, clock, holdSecs, keepAwake, msNow, perSide, restSecs, unlockSound } from '../../lib/timer';
 import { HoldScreen, RestBar } from '../../components/WorkoutTimer';
 
 // For a range like "6-8", start the box at the low end; you type what you actually did.
@@ -26,7 +26,7 @@ export default function Workout() {
       const sg = suggest(workouts, n, sets, reps, w0);
       const hold = holdSecs(reps);
       return {
-        n, hold, side: perSide(n, reps, tip), rest: restSecs(rest, !!hold), why: tip ? `${sg.why} · ${tip}` : sg.why,
+        n, hold, alt: !hold && alternates(n, reps, tip), side: !hold && alternates(n, reps, tip) ? null : perSide(n, reps, tip), rest: restSecs(rest, !!hold), why: tip ? `${sg.why} · ${tip}` : sg.why,
         sets: Array.from({ length: cut ? Math.max(1, sets - 1) : sets }, () => ({ w: sg.w ? String(sg.w) : '', r: hold ? String(hold) : firstRep(String(reps).replace(/\s*(each|per|\/)\s*(side|leg|arm)?s?\b.*$/i, '').trim() || reps), done: false })),
       };
     });
@@ -145,7 +145,7 @@ export default function Workout() {
           <Small>{e.why}</Small>
           <Small>Rest {clock(e.rest)} between sets</Small>
           <Row style={{ marginTop: 8, flexWrap: 'nowrap' }}>
-            <Text style={[s.small, { width: 48 }]} /><Text style={[s.small, { flex: 1 }]}>kg</Text><Text style={[s.small, { flex: 1 }]}>{e.hold ? (e.side ? `secs each ${e.side}` : 'seconds') : e.side ? `reps each ${e.side}` : 'reps'}</Text>{e.hold && <View style={{ width: 58 }} />}<View style={{ width: !e.hold && e.side ? 90 : 46 }} />
+            <Text style={[s.small, { width: 48 }]} /><Text style={[s.small, { flex: 1 }]}>kg</Text><Text style={[s.small, { flex: 1 }]}>{e.hold ? (e.side ? `secs each ${e.side}` : 'seconds') : e.side ? `reps each ${e.side}` : e.alt ? 'reps each side, alternating' : 'reps'}</Text>{e.hold && <View style={{ width: 58 }} />}<View style={{ width: !e.hold && e.side ? 90 : 46 }} />
           </Row>
           {e.sets.map((x, j) => (
             <Row key={j} style={{ marginTop: 8, flexWrap: 'nowrap' }}>

@@ -13,9 +13,15 @@ export function holdSecs(reps) {
 
 // Exercises done one side at a time (side plank, split squat, lunge, single-leg holds, "8 each leg"): returns
 // what a side is called ('side', 'leg' or 'arm'), or null when both sides work together.
+// Exercises that swap sides every rep (alternating curls, dead bugs, bird dogs): both sides happen in one go,
+// so they get one tick, with reps counted per side.
+export function alternates(name, reps, tip) {
+  return /\balternat|\balt\b\.?|dead[- ]?bug|bird[- ]?dog|mountain climber|bicycle crunch|flutter kick|scissor kick|high knees/.test(`${name} ${reps} ${tip || ''}`.toLowerCase());
+}
+
 export function perSide(name, reps, tip) {
   const all = `${name} ${reps} ${tip || ''}`.toLowerCase();
-  const one = /side[- ]?plank|copenhagen|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack|\b(1|one|single)[- ]?(arm|hand)(ed)?\b|unilateral|renegade row|landmine press|meadows row|kroc row|single[- ](leg|arm)|one[- ](leg|arm)|suitcase|\b(each|per)\s*(side|leg|arm)\b|\/\s*(side|leg|arm)\b|\b(left|right)\s*(and|\/|&)\s*(left|right)\b/.test(all);
+  const one = /pallof|wood[- ]?chop|windmill|turkish get[- ]?up|\btgu\b|clam[- ]?shell|fire hydrant|side[- ]lying|hip airplane|offset carry|waiter carry|side[- ]?plank|copenhagen|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack|\b(1|one|single)[- ]?(arm|hand)(ed)?\b|unilateral|renegade row|landmine press|meadows row|kroc row|single[- ](leg|arm)|one[- ](leg|arm)|suitcase|\b(each|per)\s*(side|leg|arm)\b|\/\s*(side|leg|arm)\b|\b(left|right)\s*(and|\/|&)\s*(left|right)\b/.test(all);
   if (!one) return null;
   return /\b(each|per|single|one)[- ]?leg\b|\/\s*leg\b|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack/.test(all) ? 'leg' : /\b(each|per|single|one|1)[- ]?(arm|hand)(ed)?\b|\/\s*arm\b|renegade row|landmine press|meadows row|kroc row/.test(all) ? 'arm' : 'side';
 }
