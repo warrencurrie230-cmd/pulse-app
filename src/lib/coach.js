@@ -14,12 +14,21 @@ export function baseline(metrics, field, k, days = 14) {
   return avg(vals);
 }
 
+// Last night's sleep as points out of 100 (Garmin's sleep score, or 8 hours = full marks), plus a nap
+// yesterday: each 30 minutes adds 5 points, up to 10 (a nap helps, but doesn't fully replace night sleep).
+export const napCredit = (metrics, k) => { const n = metrics[key(addDays(parse(k), -1))]?.napMin; return n ? Math.min(10, Math.round(n / 6)) : 0; };
+export function sleepPoints(metrics, k) {
+  const m = metrics[k] || {};
+  const night = m.sleepScore ?? (m.sleep != null ? clamp((m.sleep / 8) * 100, 0, 100) : null);
+  return night == null ? null : clamp(night + napCredit(metrics, k), 0, 100);
+}
+
 // ENERGY ESTIMATE 0–100: our own stand-in for Garmin's body battery, which intervals.icu doesn't send.
 // Start from how well you slept, nudge it by HRV and resting heart rate, and take off for yesterday's training.
 export function energy(metrics, loadByDay, k) {
   const m = metrics[k];
   if (!m) return null;
-  const sleep = m.sleepScore ?? (m.sleep != null ? clamp((m.sleep / 8) * 100, 0, 100) : null);
+  const sleep = sleepPoints(metrics, k);
   if (sleep == null) return null;
   const bh = baseline(metrics, 'hrv', k), br = baseline(metrics, 'rhr', k);
   const hrv = m.hrv != null && bh ? clamp((m.hrv / bh - 1) * 100, -15, 15) : 0;  // 10% above normal → +10
@@ -47,7 +56,7 @@ export function readiness(metrics, k) {
   const bh = baseline(metrics, 'hrv', k), br = baseline(metrics, 'rhr', k);
   if (m.hrv != null && bh) parts.push([clamp(50 + (m.hrv / bh - 1) * 250, 0, 100), 0.35]); // HRV 10% above normal → 75
   if (m.rhr != null && br) parts.push([clamp(50 - (m.rhr - br) * 8, 0, 100), 0.2]);       // each bpm above normal costs 8
-  const sleep = m.sleepScore ?? (m.sleep != null ? clamp((m.sleep / 8) * 100, 0, 100) : null); // sleep score, or 8 hours = full marks
+  const sleep = sleepPoints(metrics, k); // sleep score, or 8 hours = full marks
   if (sleep != null) parts.push([sleep, 0.25]);
   if (m.bb != null && !m.bbEst) parts.push([m.bb, 0.2]); // a real body battery you typed in (the estimate is already made of the parts above)
   if (!parts.length) return null;

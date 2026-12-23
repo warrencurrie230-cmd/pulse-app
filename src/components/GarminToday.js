@@ -45,6 +45,7 @@ export function GarminToday({ m, y }) {
           </Row>
         </View>
       )}
+      {(m.napMin || y?.napMin) ? <Small style={{ marginTop: 8 }}>😴 {m.napMin ? `Nap today ${m.napMin} min${m.naps > 1 ? ` (${m.naps} naps)` : ''}` : ''}{m.napMin && y?.napMin ? ' · ' : ''}{y?.napMin ? `nap yesterday ${y.napMin} min, counted in today’s readiness` : ''}{m.napMin && !y?.napMin ? ': it counts towards tomorrow’s readiness' : ''}.</Small> : null}
       {(m.resp != null || m.sleepHr != null) && <Small style={{ marginTop: 8 }}>{[m.sleepHr != null && `Heart rate asleep ${m.sleepHr}`, (m.sleepResp ?? m.resp) != null && `breathing ${m.sleepResp ?? m.resp} breaths/min`].filter(Boolean).join(' · ')}</Small>}
     </Card>
   );

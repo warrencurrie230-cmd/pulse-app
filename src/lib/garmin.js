@@ -40,6 +40,7 @@ export function mapGarminDay(day, sleep, hrv) {
     intensity: day?.intensityMinutes ? (n(day.intensityMinutes.moderate) || 0) + 2 * (n(day.intensityMinutes.vigorous) || 0) : null,
     sleep: hrs(sleep?.sleepTimeSeconds), sleepScore: n(sc.overall?.value), sleepQ: QUAL[sc.overall?.qualifierKey] || null,
     deep: hrs(sleep?.deepSleepSeconds), light: hrs(sleep?.lightSleepSeconds), rem: hrs(sleep?.remSleepSeconds), awake: hrs(sleep?.awakeSleepSeconds),
+    napMin: sleep?.napTimeSeconds ? Math.round(sleep.napTimeSeconds / 60) : null, naps: Array.isArray(sleep?.dailyNapDTOS) ? sleep.dailyNapDTOS.length || null : null,
     sleepHr: n(sleep?.avgHeartRate), sleepStress: n(sleep?.avgSleepStress), sleepResp: n(sleep?.averageRespirationValue),
     hrv: n(hrv?.lastNightAvg), hrvWeek: n(hrv?.weeklyAvg), hrvStatus: HRV_STATUS[hrv?.status] ?? null,
     hrvLow: n(hrv?.baseline?.balancedLow), hrvHigh: n(hrv?.baseline?.balancedUpper),
@@ -68,13 +69,14 @@ export async function pullGarmin(g, from, to) {
 
 // For the coach: the last 7 days of Garmin-only numbers.
 export function garminLines(metrics, dates) {
-  const rows = dates.map(d => [d, metrics[d]]).filter(([, m]) => m && (m.bbLow != null || m.stress != null || m.deep != null || m.hrvStatus));
+  const rows = dates.map(d => [d, metrics[d]]).filter(([, m]) => m && (m.napMin || m.bbLow != null || m.stress != null || m.deep != null || m.hrvStatus));
   if (!rows.length) return [];
   return ['GARMIN (last 7 days): ' + rows.map(([d, m]) => [
     d.slice(5),
     m.bb != null && `BB ${m.bb}${m.bbLow != null ? `→${m.bbLow}` : ''}`,
     m.stress != null && `stress ${m.stress}`,
     m.sleep != null && `sleep ${m.sleep}h${m.sleepScore != null ? ` score ${m.sleepScore}` : ''}${m.deep != null ? ` (deep ${m.deep}, REM ${m.rem ?? '?'})` : ''}`,
+    m.napMin && `nap ${m.napMin} min`,
     m.hrvStatus && `HRV ${m.hrvStatus.toLowerCase()}`,
     m.resp != null && `resp ${m.resp}`,
   ].filter(Boolean).join(' ')).join(' | ')];

@@ -12,6 +12,14 @@ import { GarminToday } from '../../components/GarminToday';
 
 const series = (metrics, field, days) => Array.from({ length: days }, (_, i) => { const k = key(addDays(new Date(), i - days + 1)); return { k, v: metrics[k]?.[field] ?? null }; });
 
+// Naps from Garmin in the last 14 days (not in the bars above, which are night sleep).
+function napsText(metrics) {
+  const days = Object.keys(metrics).sort().slice(-14).filter(d => metrics[d]?.napMin);
+  if (!days.length) return null;
+  const mins = days.reduce((a, d) => a + metrics[d].napMin, 0);
+  return `${days.length} nap${days.length > 1 ? 's' : ''} in the last 2 weeks, ${Math.round(mins)} min in all (not in the bars, which are night sleep). A nap adds a little to the next day’s readiness.`;
+}
+
 export default function Health() {
   const { metrics, creds, sync, runSync, data, gconn } = useData();
   const hrv = series(metrics, 'hrv', 28), vals = hrv.map(d => d.v).filter(v => v != null);
@@ -76,7 +84,7 @@ export default function Health() {
       </>)}
 
       <H2>Sleep</H2>
-      <Card><Chart data={series(metrics, 'sleep', 14)} color={C.plum} unit=" h" bars /><Small style={{ marginTop: 6 }}>Aim for 7–9 hours. Sleep has the biggest effect on readiness.</Small></Card>
+      <Card><Chart data={series(metrics, 'sleep', 14)} color={C.plum} unit=" h" bars /><Small style={{ marginTop: 6 }}>Aim for 7–9 hours. Sleep has the biggest effect on readiness.</Small>{napsText(metrics) ? <Small style={{ marginTop: 4 }}>😴 {napsText(metrics)}</Small> : null}</Card>
 
       <H2>Resting heart rate</H2>
       <Card><Chart data={series(metrics, 'rhr', 28)} unit=" bpm" /><Small style={{ marginTop: 6 }}>A resting heart rate that creeps up over several days can mean fatigue or illness.</Small></Card>
