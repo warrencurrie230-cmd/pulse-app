@@ -37,7 +37,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null, liftLog: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -146,7 +146,9 @@ export function DataProvider({ children }) {
       metrics[d] = { ...(metrics[d] || { date: d }) };
       for (const [f, v] of Object.entries(m)) if (v != null) metrics[d][f] = v;
     }
-    const all = [...data.workouts, ...data.activities].sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+    // Sets and comments added in a session review replace what that session had for those exercises.
+    const lifted = w => { const l = data.liftLog?.[w.id]; return l ? { ...w, sets: l.sets ?? w.sets, exNotes: l.notes || {} } : w; };
+    const all = [...data.workouts, ...data.activities].map(lifted).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
     // Energy estimate for each day, unless you typed in a body battery from your Garmin app.
     const loads = loadByDay(all);
     for (const d of Object.keys(metrics)) {
@@ -190,6 +192,15 @@ export function DataProvider({ children }) {
         try { const b = await fetchBests(creds); update(() => ({ bests: b })); return { ok: true }; }
         catch (e) { return { ok: false, error: e?.message || 'Couldn’t get your best efforts.' }; }
       },
+      // Log or change one exercise's sets, and its comment, after the session.
+      saveLift: (id, name, sets, note) => update(d => {
+        const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const w = all.find(x => x.id === id), cur = d.liftLog?.[id] || {};
+        const others = (cur.sets ?? w?.sets ?? []).filter(s => norm(s.ex) !== norm(name));
+        const notes = { ...(cur.notes || {}) };
+        if (note && note.trim()) notes[name] = note.trim(); else delete notes[name];
+        return { liftLog: { ...(d.liftLog || {}), [id]: { sets: [...others, ...sets.map(s => ({ ...s, ex: name }))], notes } } };
+      }),
       setStepGoal: n => update(d => ({ settings: { ...d.settings, stepGoal: n } })),
       // Gear: add or edit, put one in use (the other of that kind stops counting), replace, remove.
       saveGear: g => update(d => {

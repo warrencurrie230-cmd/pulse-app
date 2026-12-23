@@ -61,7 +61,7 @@ const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately h
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather } = useData();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather, saveLift } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -123,7 +123,7 @@ export default function Review() {
         </Pressable>
       )}
       <SessionLink w={w} plan={data.coachPlan} pd={pd} workouts={workouts} onLink={linkSession} />
-      {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} /></>)}
+      {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} w={w} onSaveLift={saveLift} /></>)}
 
 
       {streams?.st?.route?.length > 1 && (<>

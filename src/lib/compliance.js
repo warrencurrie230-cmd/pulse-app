@@ -85,27 +85,30 @@ export function compareSession(pd, w) {
   }
   // Strength: exercise by exercise.
   let lifts = null;
-  if (pd.items?.length && w.sets?.length) {
+  if (pd.items?.length && (w.sets?.length || w.type === 'strength' || pd.type === 'strength')) {
+    const sets = w.sets || [];
     const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
     lifts = pd.items.map(it => {
-      const done = w.sets.filter(s => norm(s.ex) === norm(it.name));
+      const done = sets.filter(s => norm(s.ex) === norm(it.name));
       const low = +(String(it.reps).match(/\d+/) || [0])[0];
-      const hit = done.filter(s => !low || +s.r >= low).length;
+      const hit = done.filter(s => !low || +(String(s.r).match(/\d+(?:\.\d+)?/) || [0])[0] >= low).length;
       const top = Math.max(0, ...done.map(s => +s.w || 0));
       const status = !done.length ? 'low' : done.length >= it.sets && hit >= it.sets ? 'go' : 'mid';
       return { name: it.name, plan: `${it.sets} × ${it.reps}${it.weight ? ` @ ${it.weight} kg` : ''}`, actual: done.length ? `${done.length} × ${done.map(s => s.r).join(', ')}${top ? ` @ ${top} kg` : ''}` : 'not logged', status, frac: Math.min(1, hit / it.sets) };
     });
-    const extra = [...new Set(w.sets.map(s => s.ex))].filter(ex => !pd.items.some(it => norm(it.name) === norm(ex)));
-    lifts.push(...extra.map(ex => ({ name: ex, plan: 'not planned', actual: `${w.sets.filter(s => s.ex === ex).length} set${w.sets.filter(s => s.ex === ex).length > 1 ? 's' : ''}`, status: 'mid', extra: true })));
-    scores.push(Math.round((lifts.filter(l => !l.extra).reduce((a, l) => a + l.frac, 0) / pd.items.length) * 100));
+    const extra = [...new Set(sets.map(s => s.ex))].filter(ex => !pd.items.some(it => norm(it.name) === norm(ex)));
+    lifts.push(...extra.map(ex => ({ name: ex, plan: 'not planned', actual: `${sets.filter(s => s.ex === ex).length} set${sets.filter(s => s.ex === ex).length > 1 ? 's' : ''}`, status: 'mid', extra: true })));
+    // Only scored once some sets are logged: with none, Pulse can't tell what you did.
+    if (sets.length) scores.push(Math.round((lifts.filter(l => !l.extra).reduce((a, l) => a + l.frac, 0) / pd.items.length) * 100));
   }
   if (!sameSport(pd, w)) scores.push(20);
   const score = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
   let lvl = score == null ? null : score >= 80 ? 'go' : score >= 50 ? 'mid' : 'low';
   // A planned exercise not finished, or anything far off, means "partly" at best.
-  if (lvl === 'go' && (rows.some(r => r.status === 'low') || lifts?.some(l => !l.extra && l.status !== 'go'))) lvl = 'mid';
+  const counted = w.sets?.length ? lifts || [] : []; // exercises only count once some sets are logged
+  if (lvl === 'go' && (rows.some(r => r.status === 'low') || counted.some(l => !l.extra && l.status !== 'go'))) lvl = 'mid';
   // One line on what stood out.
-  const off = [...rows.filter(r => r.status === 'low' || r.status === 'mid').map(r => r.label.toLowerCase()), ...(lifts || []).filter(l => !l.extra && l.status !== 'go').map(l => l.name.toLowerCase())];
+  const off = [...rows.filter(r => r.status === 'low' || r.status === 'mid').map(r => r.label.toLowerCase()), ...counted.filter(l => !l.extra && l.status !== 'go').map(l => l.name.toLowerCase())];
   const summary = score == null ? 'Not enough data to compare.'
     : lvl === 'go' ? 'Done to plan.' : off.length ? `Short of or off the plan in: ${off.join(', ')}.` : 'Close to the plan, with small differences.';
   return { score, lvl, rows, zones, lifts, summary, planned: pd };
