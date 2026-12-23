@@ -19,7 +19,7 @@ import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
 import { fetchBests } from './bests';
-import { pullGarmin, garminStatus, readConnection } from './garmin';
+import { pullGarmin, garminStatus, readConnection, garminActivityFor } from './garmin';
 import { fetchConditions, fetchSeaForecast } from './conditions';
 import { allRaces, mainRace } from './races';
 import { fetchHistory } from './totals';
@@ -37,7 +37,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null, liftLog: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null, liftLog: {}, gact: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -213,6 +213,11 @@ export function DataProvider({ children }) {
         if (note && note.trim()) notes[name] = note.trim(); else delete notes[name];
         return { liftLog: { ...(d.liftLog || {}), [id]: { sets: [...others, ...sets.map(s => ({ ...s, ex: name }))], notes } } };
       }),
+      // Garmin's summary of a gym session's sets (kept, so it's only asked for once).
+      loadGarminActivity: async w => {
+        if (!gconn || !w || data.gact?.[w.id]) return;
+        try { const g = await garminActivityFor(gconn, w); update(d => ({ gact: { ...(d.gact || {}), [w.id]: g || { none: true, at: Date.now() } } })); } catch { /* try again next time */ }
+      },
       setStepGoal: n => update(d => ({ settings: { ...d.settings, stepGoal: n } })),
       // Gear: add or edit, put one in use (the other of that kind stops counting), replace, remove.
       saveGear: g => update(d => {

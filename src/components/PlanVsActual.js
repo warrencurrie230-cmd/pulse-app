@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Button, C, Card, Row, Small } from './ui';
 import { zoneColor } from '../lib/performance';
+import { watchMatch } from '../lib/sessionreport';
 
 const MARK = { go: ['✓', C.go], mid: ['~', C.mid], low: ['✗', C.low] };
 const LABEL = { go: 'On plan', mid: 'Partly to plan', low: 'Off plan' };
@@ -12,14 +13,16 @@ const num = v => { const x = String(v ?? '').replace(',', '.').trim(); return x 
 const box = { borderWidth: 1.5, borderColor: C.line, borderRadius: 10, backgroundColor: '#fff', paddingHorizontal: 10, minHeight: 40, color: C.ink, fontSize: 15 };
 
 // One exercise in the review: what was planned, what was logged, your comment, and an editor for both.
-function ExerciseRow({ l, item, sets, note, onSave }) {
+function ExerciseRow({ l, item, sets, note, onSave, watch }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState([]);
   const [text, setText] = useState('');
   const start = () => {
     const plan = String(item?.reps ?? '').trim(), first = /^\d+\s*[-–]\s*\d+$/.test(plan) ? plan.match(/\d+/)[0] : plan; // "6-8" starts at 6; "30 m" stays
-    setRows(sets.length ? sets.map(s => ({ r: String(s.r ?? ''), w: s.w ? String(s.w) : '' }))
-      : Array.from({ length: Math.max(1, +item?.sets || 1) }, () => ({ r: first, w: item?.weight ? String(item.weight) : '' })));
+    // Nothing logged yet: start from what the watch recorded for this exercise, else from the plan.
+    const fromWatch = !sets.length && watch?.sets ? Array.from({ length: watch.sets }, () => ({ r: watch.reps ? String(Math.round(watch.reps / watch.sets)) : first, w: watch.kg ? String(watch.kg) : '' })) : null;
+    setRows(sets.length ? sets.map(s => ({ r: String(s.r ?? ''), w: s.w ? String(s.w) : '' })) : fromWatch ||
+      Array.from({ length: Math.max(1, +item?.sets || 1) }, () => ({ r: first, w: item?.weight ? String(item.weight) : '' })));
     setText(note || ''); setOpen(true);
   };
   const set = (i, patch) => setRows(rs => rs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -34,6 +37,7 @@ function ExerciseRow({ l, item, sets, note, onSave }) {
         {onSave && !open && <Pressable onPress={start} accessibilityRole="button" accessibilityLabel={`Edit sets and comment for ${l.name}`} style={{ paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: C.coral, fontWeight: '700' }}>Edit</Text></Pressable>}
         <Text style={{ width: 22, textAlign: 'right', color: MARK[l.status][1], fontWeight: '800' }}>{MARK[l.status][0]}</Text>
       </Row>
+      {watch && !sets.length && !open ? <Small style={{ fontSize: 12 }}>⌚ Watch recorded {watch.sets} set{watch.sets > 1 ? 's' : ''}{watch.reps ? `, ${watch.reps} reps` : ''}{watch.kg ? `, up to ${watch.kg} kg` : ''}: tap Edit to use it.</Small> : null}
       {note && !open ? <Small style={{ marginTop: 4, color: C.ink, fontStyle: 'italic' }}>💬 {note}</Small> : null}
       {open && (
         <View style={{ marginTop: 8, gap: 6 }}>
@@ -86,7 +90,7 @@ function ZoneCompare({ z }) {
   );
 }
 
-export function PlanVsActual({ cmp, w, onSaveLift }) {
+export function PlanVsActual({ cmp, w, onSaveLift, watch }) {
   if (!cmp) return null;
   const pd = cmp.planned;
   return (
@@ -130,10 +134,10 @@ export function PlanVsActual({ cmp, w, onSaveLift }) {
           <Text style={{ fontWeight: '700', color: C.ink }}>Exercises</Text>
           {cmp.lifts.map(l => (
             <ExerciseRow key={l.name} l={l} item={pd.items?.find(it => norm(it.name) === norm(l.name))}
-              sets={(w?.sets || []).filter(x => norm(x.ex) === norm(l.name))} note={w?.exNotes?.[l.name]}
+              sets={(w?.sets || []).filter(x => norm(x.ex) === norm(l.name))} note={w?.exNotes?.[l.name]} watch={watchMatch(l.name, watch)}
               onSave={w && onSaveLift ? (sets, note) => onSaveLift(w.id, l.name, sets, note) : null} />
           ))}
-          <Small style={{ marginTop: 6 }}>Your watch records the time, not the exercises. Tap Edit to log the sets you did and add a comment; ✗ means none are logged yet. The exercises count towards the score once you’ve logged some sets.</Small>
+          <Small style={{ marginTop: 6 }}>{watch?.length ? 'Garmin guesses your exercises from wrist movement, so check what it recorded (⌚).' : 'Your watch records the time, not the exercises.'} Tap Edit to log the sets you did and add a comment; ✗ means none are logged yet. The exercises count towards the score once you’ve logged some sets.</Small>
         </View>
       )}
       {!cmp.zones && ['run', 'bike', 'swim'].includes(pd.type) && <Small style={{ marginTop: 10 }}>No zone data for this session yet, so intensity can’t be compared. It comes with heart rate, pace or power from your watch.</Small>}

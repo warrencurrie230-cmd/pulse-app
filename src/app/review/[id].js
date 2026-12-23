@@ -1,17 +1,19 @@
 // SESSION REVIEW: how it went, how it felt, and what next. Opens after you finish a session.
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useData } from '../../lib/store';
 import { readCoachReview, reviewSession, sessionText } from '../../lib/review';
 import { COACH_URL, sportOf } from '../../lib/coachplan';
-import { summary } from '../../lib/coach';
 import { copy, paste } from '../../lib/clipboard';
 import { fmtDay } from '../../lib/dates';
-import { Button, C, Card, Field, H2, H3, Row, Small, s } from '../../components/ui';
+import { Button, C, Card, Field, H2, Row, Small, s } from '../../components/ui';
 import { ZoneBar } from '../../components/Performance';
 import { PlanVsActual } from '../../components/PlanVsActual';
 import { bestsIn } from '../../lib/bests';
+import { buildReport, watchSets } from '../../lib/sessionreport';
+import { printReport, shareReport } from '../../lib/sharereport';
+import { SessionReport } from '../../components/SessionReport';
 import { SessionLink } from '../../components/PlanLink';
 import { SessionMap } from '../../components/Conditions';
 import { conditionsSummary, conditionsText, routeFromTrack } from '../../lib/conditions';
@@ -55,13 +57,11 @@ function CoachReview({ r }) {
   );
 }
 
-const paceMin = m => { const t = Math.round(m * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
-const MARK = { good: ['✓', C.go], warn: ['!', C.mid], info: ['•', C.mute] };
 const FEEL = ['', 'Very easy', 'Easy', 'Easy', 'Steady', 'Steady', 'Moderately hard', 'Hard', 'Very hard', 'Very hard', 'All out'];
 
 export default function Review() {
   const { id } = useLocalSearchParams();
-  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather, saveLift } = useData();
+  const { workouts, metrics, data, creds, saveFeel, saveCoachReview, loadLaps, loadStreams, linkSession, loadConditions, setWeather, saveLift, gconn, loadGarminActivity } = useData();
   const [box, setBox] = useState(null); // text box when paste isn't allowed
   const w = workouts.find(x => x.id === id);
   const saved = data.feel?.[id] || {};
@@ -75,6 +75,7 @@ export default function Review() {
   useEffect(() => { if (w?.source === 'intervals' && w.type !== 'strength') loadStreams(id); }, [id, w?.source, w?.type, loadStreams]);
   const route = streams?.st?.route;
   useEffect(() => { if (w && route?.length) loadConditions(w, route); }, [w, route, loadConditions]);
+  useEffect(() => { if (w && gconn && (w.type === 'strength' || w.sets?.length)) loadGarminActivity(w); }, [w, gconn, loadGarminActivity]);
   if (!w) return <View style={{ padding: 20 }}><Small>That session isn’t in your log any more.</Small></View>;
 
   const feel = { ...(data.feel || {}), [id]: { rpe, note: note.trim() } };
@@ -84,6 +85,11 @@ export default function Review() {
   const reps = repTargets(pd, laps?.list, w, sportOf(w), data.athlete);
   const drift = decoupling(streams?.st, sportOf(w));
   const brick = brickInfo(w, workouts, metrics);
+  const garmin = data.gact?.[id]?.none ? null : data.gact?.[id];
+  const condNow = data.conditions?.[id] && !data.conditions[id].err ? conditionsSummary(data.conditions[id], route) : null;
+  const report = buildReport(w, { workouts, races: data.races, laps: laps?.list, cond: condNow, pd, cmp, feel: feel[id], metrics, athlete: data.athlete, plan: data.coachPlan, garmin, reviewPoints: rv.points.map(p => p.text), next: rv.next });
+  report.lifts = cmp?.lifts?.map(l => ({ ...l, note: w.exNotes?.[l.name] })) || [];
+  const gym = report.k === 'gym';
   const save = () => { saveFeel(id, { rpe, note: note.trim() }); setMsg({ ok: true, text: 'Saved. Your coach sees this when you next copy your data.' }); };
   const ask = async () => {
     saveFeel(id, { rpe, note: note.trim() });
@@ -107,12 +113,16 @@ export default function Review() {
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Session review' }} />
-      <Small>{fmtDay(w.date)}</Small>
-      <H3 style={{ fontSize: 22 }}>{w.name}</H3>
-      <Small>{summary(w)}</Small>
-
-      {(brick || isOpenWater(w)) && <Text style={{ color: C.plum, fontWeight: '700', marginTop: 6 }}>{brick ? `Brick run: straight off your ${brick.ride.name} (${brick.ride.min} min)` : 'Open-water swim'}</Text>}
-      {brick?.slower != null && <Small>{brick.slower > 0 ? `${brick.slower}% slower than your fresh-legs pace for this distance` : `As fast as your fresh-legs pace: excellent`} ({paceMin(brick.pace)} vs {paceMin(brick.freshPace)} /km). Under 5% off the bike is very good; most triathletes lose 5–10%.</Small>}
+      <SessionReport r={report}>
+        {gym && cmp && (<><Text style={{ color: '#12304a', fontWeight: '800', fontSize: 13, letterSpacing: 1, marginTop: 18, marginBottom: 6 }}>EXERCISES</Text><PlanVsActual cmp={cmp} w={w} onSaveLift={saveLift} watch={watchSets(garmin)} /></>)}
+      </SessionReport>
+      {Platform.OS === 'web' && (
+        <Row style={{ marginTop: 12 }}>
+          <Button title="Save as PDF" onPress={() => printReport(report)} />
+          <Button kind="ghost" title="Share report" onPress={() => shareReport(report)} />
+        </Row>
+      )}
+      {Platform.OS === 'web' && <Small style={{ marginTop: 4, fontSize: 12 }}>Save as PDF opens your phone’s print screen: tap the share button there and choose Save to Files (or send it).</Small>}
 
       {cr && <CoachReview r={cr} />}
 
@@ -134,7 +144,7 @@ export default function Review() {
         </View>
       )}
       <SessionLink w={w} plan={data.coachPlan} pd={pd} workouts={workouts} onLink={linkSession} />
-      {cmp && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} w={w} onSaveLift={saveLift} /></>)}
+      {cmp && !gym && (<><H2>Plan vs actual</H2><PlanVsActual cmp={cmp} w={w} onSaveLift={saveLift} /></>)}
 
 
       {streams?.st?.route?.length > 1 && (<>
@@ -213,21 +223,6 @@ export default function Review() {
         <Small style={{ marginTop: 6 }}>{rpe ? `${rpe}/10: ${FEEL[rpe]}` : '1 = very easy, 10 = all out'}</Small>
         <Field label="Notes (legs, niggles, weather, anything)" value={note} onChangeText={setNote} multiline placeholder="e.g. Strong wind on the way back, left knee a bit sore" style={{ marginTop: 12, minWidth: 0 }} />
         <Button title="Save" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={save} />
-      </Card>
-
-      <H2>{rv.title}</H2>
-      <Card>
-        {rv.points.length === 0 && <Small>Not much to compare yet. Reviews get better as you log more sessions.</Small>}
-        {rv.points.map((p, i) => (
-          <Row key={i} style={{ flexWrap: 'nowrap', alignItems: 'flex-start', marginBottom: 8 }}>
-            <Text style={{ width: 20, color: MARK[p.kind][1], fontWeight: '800' }}>{MARK[p.kind][0]}</Text>
-            <Text style={{ flex: 1, color: C.ink, fontSize: 15, lineHeight: 21 }}>{p.text}</Text>
-          </Row>
-        ))}
-        <View style={{ marginTop: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line }}>
-          <Text style={{ fontWeight: '700', color: C.ink }}>Next</Text>
-          <Text style={{ color: C.ink, marginTop: 4, fontSize: 15, lineHeight: 21 }}>{rv.next}</Text>
-        </View>
       </Card>
 
       <H2>{cr ? 'Coach’s review' : 'Get your coach’s review'}</H2>

@@ -69,6 +69,7 @@ export function mapLaps(j, sport) {
       v: n(x.average_speed) || (m && secs ? m / secs : null),
       hr: n(x.average_heartrate) && Math.round(x.average_heartrate), maxHr: n(x.max_heartrate),
       w: n(x.average_watts) && Math.round(x.average_watts),
+      elev: n(x.total_elevation_gain) ?? n(x.elevation_gain),
       ...technique(x, sport),
     };
   }).filter(x => x.secs > 0);

@@ -79,3 +79,17 @@ export function garminLines(metrics, dates) {
     m.resp != null && `resp ${m.resp}`,
   ].filter(Boolean).join(' ')).join(' | ')];
 }
+
+// Garmin's own record of one session (found by date and start time): for gym sessions, its summary of
+// sets per exercise type. Garmin doesn't share set-by-set detail through this API, only the totals.
+export async function garminActivityFor(g, w) {
+  const list = await call(`/activitylist-service/activities/search/activities?startDate=${w.date}&endDate=${w.date}&limit=20`, g);
+  if (!Array.isArray(list)) return null;
+  const start = w.t ? new Date(w.t) : null;
+  const ms = a => (a.startTimeGMT ? Date.parse(String(a.startTimeGMT).replace(' ', 'T') + 'Z') : Date.parse(String(a.startTimeLocal || '').replace(' ', 'T')));
+  const strength = a => /strength|training/i.test(a.activityType?.typeKey || '');
+  const cands = list.filter(a => (w.type === 'strength' ? strength(a) : true));
+  const best = cands.sort((a, b) => Math.abs(ms(a) - (start?.getTime() || 0)) - Math.abs(ms(b) - (start?.getTime() || 0)))[0];
+  if (!best || (start && Math.abs(ms(best) - start.getTime()) > 20 * 60000)) return null;
+  return { id: best.activityId, name: best.activityName, sets: best.summarizedExerciseSets || [], totalSets: best.totalSets ?? null, activeSets: best.activeSets ?? null };
+}
