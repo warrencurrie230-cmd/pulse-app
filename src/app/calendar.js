@@ -80,7 +80,7 @@ export default function Calendar() {
     try {
       const m = moveSession(moving, ask, swap);
       const soon = key(addDays(new Date(), 6));
-      setMsg(`Moved. ${moveText(m)}. Your coach will see this in your next check-in.`);
+      setMsg(`Moved. ${moveText(m)}. Your coach’s plan picks this up the next time you paste anything from Pulse into it (a session review or your check-in).`);
       setGm(creds && data.garminSent && (m.from <= soon || m.to <= soon) ? 'ask' : null);
       setSel(ask);
     } catch (e) { setMsg(e.message); }

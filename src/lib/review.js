@@ -1,3 +1,4 @@
+import { moveLines } from './calendar';
 // Session reviews: how a session went against the plan, your recent sessions and your recovery,
 // and what to do next. Worked out on the phone; "Ask your coach" sends it to Pulse Coach for a fuller review.
 import { lapsText, techParts } from './laps';
@@ -95,7 +96,7 @@ export function reviewSession(w, { plan, metrics, workouts, feel, pd: matched })
 
 // Everything Pulse Coach needs to analyse one session, as text to paste into its Session review tab.
 // The first line identifies the session so the review can be pasted back onto it.
-export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, reps, drift, brick, openWater, niggles, conditions }) {
+export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, reps, drift, brick, openWater, niggles, conditions, moves = [] }) {
   const L = [`PULSE SESSION id=${w.id} date=${w.date}`];
   const sport = sportOf(w), f = feel?.[w.id] || {};
   const mmss = mins => { const t = Math.round(mins * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -113,7 +114,9 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, r
   L.push(`How it felt: ${rpe ? `${rpe}/10` : 'not rated'}${f.note ? `. Athlete's note: "${f.note}"` : ''}${w.note ? `. Log note: "${w.note}"` : ''}`);
   // The plan.
   if (pd) {
+    const mv = [...moves].reverse().find(m => m.to === pd.date && m.title === pd.title);
     L.push('', `PLANNED: ${pd.title} (${pd.type}, ${pd.min} min${pd.intensity ? `, ${pd.intensity}` : ''})${pd.target ? `. ${pd.target}` : ''}`);
+    L.push(`Planned for ${pd.date}${mv ? `: the athlete MOVED it here from ${mv.from} in Pulse, so this is the right day for it` : ''}.`);
     if (pd.steps) L.push('Planned steps:', pd.steps);
     if (pd.items?.length) L.push('Planned exercises: ' + pd.items.map(i => `${i.name} ${i.sets}×${i.reps}${i.weight ? ` @ ${i.weight} kg` : ''}`).join('; '));
   } else L.push('', plan ? 'PLANNED: nothing matched (an extra session or a swap)' : 'PLANNED: no plan in Pulse');
@@ -155,6 +158,7 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, r
     const next = plan.days.filter(d => d.date > w.date).slice(0, 3);
     if (next.length) L.push('NEXT PLANNED: ' + next.map(d => `${d.date} ${d.title}${d.type !== 'rest' ? ` (${d.min} min${d.intensity ? ', ' + d.intensity : ''})` : ''}`).join('; '));
   }
+  L.push(...moveLines(moves));
   return L.join('\n');
 }
 
