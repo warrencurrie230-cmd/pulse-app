@@ -13,12 +13,13 @@ import { getLaps, getStreams, pull, sendWorkouts } from './intervals';
 import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
-import { garminEvents, planWithIds, readPlan, setRaceContext } from './coachplan';
+import { garminEvents, planWithIds, readPlan, setRaceContext, sportOf } from './coachplan';
 import { predictedFinish } from './raceplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
 import { setLinks } from './compliance';
 import { fetchBests } from './bests';
+import { kmFromPower } from './estimate';
 import { pullGarmin, garminStatus, readConnection, garminActivityFor } from './garmin';
 import { fetchConditions, fetchSeaForecast } from './conditions';
 import { allRaces, mainRace } from './races';
@@ -173,7 +174,10 @@ export function DataProvider({ children }) {
       const add = f => (w[f] != null || ps.some(p => p[f] != null) ? Math.round((w[f] || 0) + ps.reduce((a, p) => a + (p[f] || 0), 0)) : w[f]);
       return { ...w, min: add('min'), load: add('load'), parts: ps.map(p => ({ id: p.id, name: p.name, sport: p.sport, min: p.min, km: p.km })) };
     };
-    const all = raw.filter(w => !(String(data.links?.[w.id] || '').startsWith('merge:') && byId[data.links[w.id].slice(6)])).map(absorb).map(joined).map(lifted).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+    // Rides with power but no distance (indoor trainer) get an estimated distance, shown as an estimate.
+    const kg = Object.keys(data.manual || {}).sort().map(k => data.manual[k].weight).filter(Boolean).pop() || data.athlete?.weight || 80;
+    const estimated = w => (w.km || !w.watts || !w.min || sportOf(w) !== 'Bike' ? w : { ...w, kmEst: kmFromPower(w.watts, w.min, kg) });
+    const all = raw.map(estimated).filter(w => !(String(data.links?.[w.id] || '').startsWith('merge:') && byId[data.links[w.id].slice(6)])).map(absorb).map(joined).map(lifted).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
     // Energy estimate for each day, unless you typed in a body battery from your Garmin app.
     const loads = loadByDay(all);
     for (const d of Object.keys(metrics)) {

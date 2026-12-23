@@ -4,6 +4,7 @@ import { Button, C, Card, H3, Row, Small, s } from './ui';
 import { LIB } from '../lib/library';
 import { suggest } from '../lib/coach';
 import { today } from '../lib/dates';
+import { kmLabel, plannedKm } from '../lib/estimate';
 
 // Shows one planned workout with the suggested weights and a Start button.
 // `t` is the workout itself; built-in ones can be given by `id` alone.
@@ -22,7 +23,7 @@ export function WorkoutCard({ id, t = LIB[id], r, k, workouts, note }) {
   const cut = r?.lvl === 'low' && t.type === 'strength';
   return (
     <Card>
-      <Row style={{ justifyContent: 'space-between' }}><H3>{t.name}</H3><Small>{t.min} min</Small></Row>
+      <Row style={{ justifyContent: 'space-between' }}><H3>{t.name}</H3><Small>{t.min} min{!t.items && kmLabel(plannedKm({ ...t, type: t.sport, title: t.name }, workouts, k), t.sport) ? ` · ${kmLabel(plannedKm({ ...t, type: t.sport, title: t.name }, workouts, k), t.sport)}` : ''}</Small></Row>
       {note ? <Small style={{ marginTop: 4 }}>{note}</Small> : null}
       {r && k === today() && <Text style={{ color: C[r.lvl], fontSize: 14, marginTop: 4 }}>{r.label}{cut ? ': one set less per exercise today' : ''}</Text>}
       <View style={{ marginTop: 8 }}>

@@ -7,6 +7,7 @@ import { monthGrid, moveText } from '../lib/calendar';
 import { planDays, planSession, sessionLabel, sportOf } from '../lib/coachplan';
 import { weekStatus } from '../lib/compliance';
 import { DayLink } from '../components/PlanLink';
+import { kmLabel, plannedKm } from '../lib/estimate';
 import { addDays, fmtDay, key, today } from '../lib/dates';
 import { Button, C, Card, H2, Row, Small } from '../components/ui';
 
@@ -154,7 +155,7 @@ export default function Calendar() {
           {day.items.map((x, i) => (
             <View key={x.pd.id} style={{ marginTop: i ? 12 : 0, paddingTop: i ? 12 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
               <Text style={{ fontWeight: '700', color: C.ink }}>Planned: {sessionLabel(x.pd)}</Text>
-              <Small>{[x.pd.min ? `${x.pd.min} min` : '', x.pd.intensity].filter(Boolean).join(' · ')}</Small>
+              <Small>{[x.pd.min ? `${x.pd.min} min` : '', kmLabel(plannedKm(x.pd, workouts, sel), x.pd.type), x.pd.intensity].filter(Boolean).join(' · ')}</Small>
               {sel <= t && <DayLink pd={x.pd} match={x.w} workouts={workouts} onLink={linkSession} />}
               {canMove(x) && <Button kind="ghost" title="Move to another day" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => { setMsg(null); setGm(null); setMoving(x.pd.id); }} />}
             </View>
