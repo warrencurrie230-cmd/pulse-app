@@ -26,8 +26,8 @@ export default function Workout() {
       const sg = suggest(workouts, n, sets, reps, w0);
       const hold = holdSecs(reps);
       return {
-        n, hold, side: hold ? perSide(n, reps, tip) : null, rest: restSecs(rest, !!hold), why: tip ? `${sg.why} · ${tip}` : sg.why,
-        sets: Array.from({ length: cut ? Math.max(1, sets - 1) : sets }, () => ({ w: sg.w ? String(sg.w) : '', r: hold ? String(hold) : firstRep(reps), done: false })),
+        n, hold, side: perSide(n, reps, tip), rest: restSecs(rest, !!hold), why: tip ? `${sg.why} · ${tip}` : sg.why,
+        sets: Array.from({ length: cut ? Math.max(1, sets - 1) : sets }, () => ({ w: sg.w ? String(sg.w) : '', r: hold ? String(hold) : firstRep(String(reps).replace(/\s*(each|per|\/)\s*(side|leg|arm)?s?\b.*$/i, '').trim() || reps), done: false })),
       };
     });
   };
@@ -107,6 +107,17 @@ export default function Workout() {
     router.replace(`/review/${w.id}`);
   };
 
+  // One leg (or side) of a set: a short switch countdown, then the other; the set is done when both are.
+  const SIDE_SWITCH = 10;
+  const tickSide = (i, j, x, part) => {
+    unlockSound();
+    const now2 = { ...x, [part]: !x[part] }, done = !!(now2.L && now2.R);
+    const list = ex.map((e, a) => a !== i ? e : { ...e, sets: e.sets.map((y, b) => b !== j ? y : { ...now2, done }) });
+    setEx(list);
+    if (done) startRest(list, i, j);
+    else if (now2[part]) setTimer({ kind: 'rest', switch: part === 'L' ? 'right' : 'left', end: msNow() + SIDE_SWITCH * 1000, total: SIDE_SWITCH, i, j });
+    else if (timer?.kind === 'rest') setTimer(null);
+  };
   const tick = (i, j, x) => {
     unlockSound();
     const list = ex.map((e, a) => a !== i ? e : { ...e, sets: e.sets.map((y, b) => b !== j ? y : { ...y, done: !x.done }) });
@@ -120,7 +131,7 @@ export default function Workout() {
   };
   const left = timer ? (timer.paused != null ? timer.paused : Math.max(0, (timer.end - now) / 1000)) : 0;
   const nx = timer?.kind === 'rest' && ex ? ex[timer.i] : null;
-  const nextLabel = nx ? `${nx.n}, set ${timer.j + 1} of ${nx.sets.length}${nx.hold ? ` · ${nx.sets[timer.j].r} s hold${nx.side ? ` each ${nx.side}` : ''}` : ` · ${nx.sets[timer.j].w ? `${nx.sets[timer.j].w} kg × ` : ''}${nx.sets[timer.j].r}`}` : null;
+  const nextLabel = timer?.switch && nx ? `${nx.n}, set ${timer.j + 1} · ${timer.switch} ${nx.side}` : nx ? `${nx.n}, set ${timer.j + 1} of ${nx.sets.length}${nx.hold ? ` · ${nx.sets[timer.j].r} s hold${nx.side ? ` each ${nx.side}` : ''}` : ` · ${nx.sets[timer.j].w ? `${nx.sets[timer.j].w} kg × ` : ''}${nx.sets[timer.j].r}`}` : null;
   const allDone = ex && ex.every(e => e.sets.every(x => x.done));
 
   return (
@@ -134,7 +145,7 @@ export default function Workout() {
           <Small>{e.why}</Small>
           <Small>Rest {clock(e.rest)} between sets</Small>
           <Row style={{ marginTop: 8, flexWrap: 'nowrap' }}>
-            <Text style={[s.small, { width: 48 }]} /><Text style={[s.small, { flex: 1 }]}>kg</Text><Text style={[s.small, { flex: 1 }]}>{e.hold ? (e.side ? `secs each ${e.side}` : 'seconds') : 'reps'}</Text>{e.hold && <View style={{ width: 58 }} />}<View style={{ width: 46 }} />
+            <Text style={[s.small, { width: 48 }]} /><Text style={[s.small, { flex: 1 }]}>kg</Text><Text style={[s.small, { flex: 1 }]}>{e.hold ? (e.side ? `secs each ${e.side}` : 'seconds') : e.side ? `reps each ${e.side}` : 'reps'}</Text>{e.hold && <View style={{ width: 58 }} />}<View style={{ width: !e.hold && e.side ? 90 : 46 }} />
           </Row>
           {e.sets.map((x, j) => (
             <Row key={j} style={{ marginTop: 8, flexWrap: 'nowrap' }}>
@@ -147,10 +158,15 @@ export default function Workout() {
                   <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>▶ {clock(parseInt(x.r, 10) || e.hold)}</Text>
                 </Pressable>
               )}
-              <Pressable onPress={() => tick(i, j, x)} accessibilityRole="checkbox" accessibilityState={{ checked: x.done }} accessibilityLabel="Set done"
+              {!e.hold && e.side ? ['L', 'R'].map(part => (
+                <Pressable key={part} onPress={() => tickSide(i, j, x, part)} accessibilityRole="checkbox" accessibilityState={{ checked: !!x[part] }} accessibilityLabel={`${e.n} set ${j + 1} ${part === 'L' ? 'left' : 'right'} ${e.side} done`}
+                  style={{ width: 42, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: x[part] ? C.go : C.line, backgroundColor: x[part] ? C.go : C.card }}>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: x[part] ? '#fff' : C.mute }}>{part}</Text>
+                </Pressable>
+              )) : <Pressable onPress={() => tick(i, j, x)} accessibilityRole="checkbox" accessibilityState={{ checked: x.done }} accessibilityLabel="Set done"
                 style={{ width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: x.done ? C.go : C.line, backgroundColor: x.done ? C.go : C.card }}>
                 <Text style={{ fontSize: 20, color: x.done ? '#fff' : C.mute }}>✓</Text>
-              </Pressable>
+              </Pressable>}
             </Row>
           ))}
         </View>
@@ -174,7 +190,7 @@ export default function Workout() {
       <Button kind="ghost" title="Cancel" style={{ marginTop: 10 }} onPress={() => router.back()} />
     </ScrollView>
     {timer?.kind === 'rest' && (
-      <RestBar left={left} total={timer.total} next={nextLabel}
+      <RestBar left={left} total={timer.total} next={nextLabel} title={timer.switch ? `Switch to your ${timer.switch} ${ex[timer.i].side}` : 'Rest'}
         onAdd={d => setTimer(tm => ({ ...tm, end: Math.max(msNow() + 1000, tm.end + d * 1000), total: Math.max(5, tm.total + d) }))}
         onSkip={() => setTimer(null)} />
     )}

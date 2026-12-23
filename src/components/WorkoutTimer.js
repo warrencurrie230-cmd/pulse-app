@@ -45,13 +45,13 @@ export function HoldScreen({ timer, left, name, setNo, sets, onDone, onStop, onP
 }
 
 // Rest countdown pinned to the bottom of the screen.
-export function RestBar({ left, total, next, onAdd, onSkip }) {
+export function RestBar({ left, total, next, onAdd, onSkip, title = 'Rest' }) {
   const pct = Math.min(1, Math.max(0, 1 - left / total));
   return (
     <View style={{ position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: C.plum, borderRadius: 20, padding: 14, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, elevation: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: '#fff', opacity: 0.8, fontSize: 13, fontWeight: '600' }}>Rest</Text>
+          <Text style={{ color: '#fff', opacity: 0.8, fontSize: 13, fontWeight: '600' }}>{title}</Text>
           <Text accessibilityLiveRegion="polite" style={{ color: '#fff', fontSize: 34, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{clock(left)}</Text>
         </View>
         <Btn title="−15" onPress={() => onAdd(-15)} />

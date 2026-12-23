@@ -11,13 +11,13 @@ export function holdSecs(reps) {
   return Math.round(/^m/.test(m[2]) ? +m[1] * 60 : +m[1]);
 }
 
-// Timed holds done one side at a time (side plank, single-leg holds, "30 s each side"): returns what
-// a side is called ('side', 'leg' or 'arm'), or null when both sides work together.
+// Exercises done one side at a time (side plank, split squat, lunge, single-leg holds, "8 each leg"): returns
+// what a side is called ('side', 'leg' or 'arm'), or null when both sides work together.
 export function perSide(name, reps, tip) {
   const all = `${name} ${reps} ${tip || ''}`.toLowerCase();
-  const one = /side[- ]?plank|copenhagen|single[- ](leg|arm)|one[- ](leg|arm)|suitcase|\b(each|per)\s*(side|leg|arm)\b|\/\s*(side|leg|arm)\b|\b(left|right)\s*(and|\/|&)\s*(left|right)\b/.test(all);
+  const one = /side[- ]?plank|copenhagen|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack|single[- ](leg|arm)|one[- ](leg|arm)|suitcase|\b(each|per)\s*(side|leg|arm)\b|\/\s*(side|leg|arm)\b|\b(left|right)\s*(and|\/|&)\s*(left|right)\b/.test(all);
   if (!one) return null;
-  return /\b(each|per|single|one)[- ]?leg\b|\/\s*leg\b/.test(all) ? 'leg' : /\b(each|per|single|one)[- ]?arm\b|\/\s*arm\b/.test(all) ? 'arm' : 'side';
+  return /\b(each|per|single|one)[- ]?leg\b|\/\s*leg\b|split[- ]?squat|lunge|step[- ]?up|pistol|skater squat|cossack/.test(all) ? 'leg' : /\b(each|per|single|one)[- ]?arm\b|\/\s*arm\b/.test(all) ? 'arm' : 'side';
 }
 
 // Rest from the coach's text ("90s", "2 min", "60-90s", "1-2 min"): the low end.
