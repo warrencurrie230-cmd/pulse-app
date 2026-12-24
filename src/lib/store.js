@@ -38,7 +38,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null, liftLog: {}, gact: {}, supps: [] };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null, liftLog: {}, gact: {}, supps: [], cardKit: null, cardText: {} };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -365,6 +365,9 @@ export function DataProvider({ children }) {
       // Food log: entries by date, plus foods you've saved for quick adding.
       addFood: (dt, e) => update(d => ({ food: { ...d.food, [dt]: [...(d.food[dt] || []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: Date.now(), ...e }] } })),
       // Your supplements (name, dose, and calories if it has any, e.g. a protein shake), for one-tap logging.
+      // Session cards: sponsor logos (kept for every card) and your own wording for one card.
+      saveCardKit: kit => update(() => ({ cardKit: kit })),
+      saveCardText: (id, t) => update(d => { const c = { ...(d.cardText || {}) }; if (Object.keys(t).length) c[id] = t; else delete c[id]; return { cardText: c }; }),
       saveSupp: x => update(d => ({ supps: [...(d.supps || []).filter(y => y.name.toLowerCase() !== x.name.toLowerCase()), x] })),
       deleteSupp: name => update(d => ({ supps: (d.supps || []).filter(y => y.name !== name) })),
       deleteFood: (dt, id) => update(d => ({ food: { ...d.food, [dt]: (d.food[dt] || []).filter(e => e.id !== id) } })),

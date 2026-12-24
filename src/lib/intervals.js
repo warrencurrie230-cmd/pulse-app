@@ -190,7 +190,7 @@ export function mapActivity(a) {
     thrPace: n(a.threshold_pace), // threshold pace as a speed, metres per second
     ftp: n(a.icu_ftp), watts: n(a.icu_average_watts) ?? n(a.average_watts), np: n(a.icu_weighted_avg_watts),
     ifac: n(a.icu_intensity), eftp: n(a.icu_eftp) ?? n(a.icu_pm_ftp),
-    maxHr: n(a.max_heartrate), elev: n(a.total_elevation_gain),
+    maxHr: n(a.max_heartrate), elev: n(a.total_elevation_gain), kcal: n(a.calories),
     ...technique(a, a.type),
   };
 }

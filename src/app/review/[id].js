@@ -135,6 +135,7 @@ export default function Review() {
         <Row style={{ marginTop: 12 }}>
           <Button title="Save as PDF" onPress={() => printReport(report)} />
           <Button kind="ghost" title="Share report" onPress={() => shareReport(report)} />
+          {['run', 'bike', 'swim'].includes(report.k) && <Button kind="ghost" title="Session card" onPress={() => router.push(`/card/${id}`)} />}
         </Row>
       )}
       {Platform.OS === 'web' && <Small style={{ marginTop: 4, fontSize: 12 }}>Save as PDF opens your phone’s print screen: tap the share button there and choose Save to Files (or send it).</Small>}
