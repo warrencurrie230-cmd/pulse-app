@@ -220,6 +220,24 @@ export function buildReport(w, ctx) {
   if (race) rep.callout = { title: race.title, text: race.text };
 
   // Sport extras.
+  // Pool vs open water: this month and the last 8 weeks, side by side.
+  if (k === 'swim') {
+    const upTo = x => x.date < w.date || (x.date === w.date && (x.t || 0) <= (w.t || 0)) || x.id === w.id;
+    const swims = workouts.filter(x => !x.partOf && sameKind(x, w) && upTo(x));
+    const from8 = key(addDays(parse(w.date), -56)), mon = w.date.slice(0, 7);
+    const sum = xs => { const km = xs.reduce((a, x) => a + (x.km || 0), 0), secs = xs.filter(x => x.km).reduce((a, x) => a + (x.min || 0) * 60, 0); return { n: xs.length, km, pace: km ? secs / (km * 10) : null }; };
+    const cell = o => (o.n ? `${distText(o.km, true) || '–'} · ${o.n} swim${o.n === 1 ? '' : 's'}${o.pace ? ` · ${mmss(o.pace)}/100` : ''}` : '–');
+    const pick = (xs, ow) => xs.filter(x => isOpenWater(x) === ow);
+    const m = swims.filter(x => x.date.slice(0, 7) === mon), e = swims.filter(x => x.date >= from8);
+    const last = ow => pick(swims, ow).sort((a, b) => b.date.localeCompare(a.date))[0];
+    const lp = last(false), lo = last(true);
+    const o8 = sum(pick(e, true)), p8 = sum(pick(e, false));
+    rep.sections.push({ title: 'Pool vs open water', cols: ['', 'Pool', 'Open water'], widths: [1.1, 2, 2], table: [
+      ['This month', cell(sum(pick(m, false))), cell(sum(pick(m, true)))],
+      ['Last 8 weeks', cell(p8), cell(o8)],
+      ['Last swim', lp ? longDay(lp.date) : '–', lo ? longDay(lo.date) : '–'],
+    ], foot: o8.pace && p8.pace ? `Open water is ${Math.abs(Math.round(o8.pace - p8.pace))} s per 100 m ${o8.pace >= p8.pace ? 'slower' : 'faster'} than the pool over the last 8 weeks${o8.km + p8.km ? `, and ${Math.round((o8.km / (o8.km + p8.km)) * 100)}% of your swimming was in open water` : ''}.` : !o8.n ? 'No open-water swims in the last 8 weeks. Before a race, aim for at least one a week.' : null });
+  }
   if (k === 'swim' && isOpenWater(w)) {
     rep.sections.push({ title: 'Open-water focus', rows: [['Sighting', 'Lift the eyes, not the head, every 6–8 strokes, then breathe to the side. Pick a fixed landmark on shore.'], ['Straight lines', 'Swim 4 × 100 m between two fixed points and check the GPS track afterwards. A straighter line is free time.'], ['Starts and exits', 'Practise beach runs in, dolphin dives and the run out to T1.'], ['Wetsuit', 'If your race is wetsuit-legal, swim in it at least 3 times before race day. It is often worth 5–10 s per 100 m.']] });
   }
@@ -248,11 +266,11 @@ export function buildReport(w, ctx) {
       title: `${{ run: 'RUN', bike: 'BIKE', swim: 'SWIM', gym: 'GYM' }[k]} TRACKER · ${monthName(w.date)}`,
       cols: k === 'gym' ? ['Date', 'Session', 'Time', 'Sets'] : ['Date', 'Session', k === 'bike' ? 'Time' : 'Dist', k === 'bike' ? 'Power' : isSwim ? 'Pace /100' : 'Pace'],
       rows: month.map(x => ({ me: x.id === w.id, cells: k === 'gym' ? [day(x.date), x.name, `${x.min || '–'} min`, x.sets?.length ? String(x.sets.length) : '–']
-        : [day(x.date), x.name, k === 'bike' ? mmss((x.min || 0) * 60) : isSwim ? `${Math.round((x.km || 0) * 1000).toLocaleString()} m` : kmTxt(x.km), k === 'bike' ? (x.watts ? `${Math.round(x.watts)} W` : '–') : paceTxt(paceOf(x, sport), sport).replace(/ \/(km|100)$/, '')] })),
+        : [day(x.date), isSwim ? `${x.name}${isOpenWater(x) ? ' (open water)' : ' (pool)'}` : x.name, k === 'bike' ? mmss((x.min || 0) * 60) : isSwim ? `${Math.round((x.km || 0) * 1000).toLocaleString()} m` : kmTxt(x.km), k === 'bike' ? (x.watts ? `${Math.round(x.watts)} W` : '–') : paceTxt(paceOf(x, sport), sport).replace(/ \/(km|100)$/, '')] })),
     };
     const km = month.reduce((a, x) => a + (x.km || 0), 0), mins = month.reduce((a, x) => a + (x.min || 0), 0);
     const planned = (plan?.days || []).filter(d => d.date.slice(0, 7) === w.date.slice(0, 7) && d.type === (k === 'gym' ? 'strength' : k)).reduce((a, d) => a + (d.min || 0), 0);
-    rep.tracker.foot = `${monthName(w.date).charAt(0) + monthName(w.date).slice(1).toLowerCase()} so far: ${k === 'gym' ? `${month.length} session${month.length > 1 ? 's' : ''}, ${mins} min` : `${distText(km, isSwim) || kmTxt(km)} in ${month.length} ${k === 'bike' ? 'ride' : k === 'swim' ? 'swim' : 'run'}${month.length > 1 ? 's' : ''}, ${Math.round(mins / 6) / 10} h`}${planned ? `. Planned for the month: ${Math.round(planned / 6) / 10} h` : ''}.`;
+    rep.tracker.foot = `${monthName(w.date).charAt(0) + monthName(w.date).slice(1).toLowerCase()} so far: ${k === 'gym' ? `${month.length} session${month.length > 1 ? 's' : ''}, ${mins} min` : `${distText(km, isSwim) || kmTxt(km)}${isSwim && month.some(isOpenWater) && month.some(x => !isOpenWater(x)) ? ` (pool ${distText(month.filter(x => !isOpenWater(x)).reduce((t, x) => t + (x.km || 0), 0), true) || '0 m'} · open water ${distText(month.filter(isOpenWater).reduce((t, x) => t + (x.km || 0), 0), true) || '0 m'})` : ''} in ${month.length} ${k === 'bike' ? 'ride' : k === 'swim' ? 'swim' : 'run'}${month.length > 1 ? 's' : ''}, ${Math.round(mins / 6) / 10} h`}${planned ? `. Planned for the month: ${Math.round(planned / 6) / 10} h` : ''}.`;
   }
 
   // Race predictions.

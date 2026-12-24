@@ -68,7 +68,7 @@ export function SessionReport({ r, children }) {
       {r.sections.map(s => (
         <View key={s.title}>
           <H>{s.title}</H>
-          {s.table ? <Table cols={s.cols} rows={s.table} widths={s.cols.map((_, i) => (i === 0 ? 2 : 1))} /> : s.rows.map(([a, b]) => (
+          {s.table ? <Table cols={s.cols} rows={s.table} widths={s.widths || s.cols.map((_, i) => (i === 0 ? 2 : 1))} /> : s.rows.map(([a, b]) => (
             <Row key={a} style={{ flexWrap: 'nowrap', alignItems: 'flex-start', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>
               <Text style={{ width: 100, color: NAVY, fontWeight: '700', fontSize: 13 }}>{a}</Text>
               <Text style={{ flex: 1, color: C.ink, fontSize: 13, lineHeight: 18 }}>{b}</Text>
