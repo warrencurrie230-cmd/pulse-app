@@ -5,6 +5,7 @@ import { fmtDay } from '../lib/dates';
 import { CAD, TRI, TRI_LEGS, cadText, fmtTime, resultPace } from '../lib/performance';
 import { sportOf } from '../lib/coachplan';
 import { Button, C, Field, Row, Small } from './ui';
+import { wDist } from '../lib/distance';
 
 const SPORTS = [['Bike', 'Ride'], ['Run', 'Run'], ['Swim', 'Swim'], ['Tri', 'Triathlon']];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -142,7 +143,7 @@ export function RaceResults({ results, onSave, onDelete, workouts = [] }) {
           {sameDay.length > 0 && (
             <View style={{ backgroundColor: C.bg, borderRadius: 12, padding: 10, gap: 6 }}>
               <Small>{tri ? 'Fill the splits and numbers from your sessions that day:' : 'Fill from your session that day:'}</Small>
-              {sameDay.slice(0, 4).map(w => <Pressable key={w.id} onPress={() => fill(w)} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}><Text style={{ color: C.coral, fontWeight: '700' }}>↓ {w.name} · {w.km} km · {fmtTime(w.elapsedMin || w.min)}</Text></Pressable>)}
+              {sameDay.slice(0, 4).map(w => <Pressable key={w.id} onPress={() => fill(w)} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}><Text style={{ color: C.coral, fontWeight: '700' }}>↓ {w.name} · {wDist(w)} · {fmtTime(w.elapsedMin || w.min)}</Text></Pressable>)}
               <Small>Check the time: your watch may have been paused or stopped late.</Small>
             </View>
           )}

@@ -7,6 +7,7 @@
 import { addDays, key, parse, today } from './dates';
 import { autoSteps, planDay, planDays, planSession, sportOf } from './coachplan';
 import { plannedLoad } from './performance';
+import { wDist } from './distance';
 
 const PLAN_SPORT = { run: 'Run', bike: 'Bike', swim: 'Swim', strength: 'Strength', mobility: 'Mobility' };
 const sameSport = (pd, w) => pd.type === 'sport' || PLAN_SPORT[pd.type] === sportOf(w);
@@ -58,7 +59,7 @@ export function compareSession(pd, w) {
   }
   // Distance, when the plan names one (e.g. "10 km").
   const km = (`${pd.target} ${pd.title}`.match(/(\d+(?:[.,]\d+)?)\s*km\b/i) || [])[1];
-  if (km && w.km) add('Distance', `${km.replace(',', '.')} km`, `${w.km} km`, ratioStatus(w.km / +km.replace(',', '.')));
+  if (km && w.km) add('Distance', `${km.replace(',', '.')} km`, wDist(w), ratioStatus(w.km / +km.replace(',', '.')));
   // Or in metres, as swims usually are (e.g. "1750m push-pull"). Only 100 m or more, so "10m" (minutes) isn't misread.
   const m = !km && (`${pd.target} ${pd.title}`.match(/\b(\d{3,5})\s*m\b/i) || [])[1];
   if (m && w.km) add('Distance', `${m} m`, `${Math.round(w.km * 1000)} m`, ratioStatus((w.km * 1000) / +m));

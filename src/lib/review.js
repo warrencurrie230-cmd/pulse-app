@@ -6,6 +6,7 @@ import { addDays, key, parse } from './dates';
 import { baseline, readiness } from './coach';
 import { planDay, sportOf } from './coachplan';
 import { currentNiggles } from './niggles';
+import { wDist } from './distance';
 
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const pct = (a, b) => Math.round((a / b - 1) * 100);
@@ -102,12 +103,12 @@ export function sessionText(w, { plan, metrics, workouts, feel, pd, cmp, laps, r
   const mmss = mins => { const t = Math.round(mins * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const pace = w.km && w.min ? (sport === 'Bike' ? `${Math.round((w.km / w.min) * 600) / 10} km/h` : sport === 'Swim' ? `${mmss(w.min / (w.km * 10))} /100 m` : `${mmss(w.min / w.km)} /km`) : null;
   L.push(`Session: ${w.name} (${w.sport && w.sport.toLowerCase() !== String(sport).toLowerCase() ? `${sport}, ${w.sport}` : sport})`);
-  L.push('Numbers: ' + [w.min && `${w.min} min`, w.km && `${w.km} km`, pace, w.elev && `${Math.round(w.elev)} m climbing`, w.hr && `avg HR ${w.hr}`, w.maxHr && `max HR ${w.maxHr}`,
+  L.push('Numbers: ' + [w.min && `${w.min} min`, w.km && wDist(w), pace, w.elev && `${Math.round(w.elev)} m climbing`, w.hr && `avg HR ${w.hr}`, w.maxHr && `max HR ${w.maxHr}`,
     w.watts && `avg ${Math.round(w.watts)} W`, w.np && `normalised ${Math.round(w.np)} W`, w.ifac && `intensity factor ${(w.ifac > 3 ? w.ifac / 100 : w.ifac).toFixed(2)}`, w.ftp && `FTP ${w.ftp} W`, w.load && `training load ${Math.round(w.load)}`, ...techParts(w, sport)].filter(Boolean).join(', '));
   if (brick) L.push(`BRICK RUN: straight off a ${brick.ride.min} min ride${brick.slower != null ? `; ${brick.slower}% slower than fresh-legs pace for this distance` : ''}.`);
   if (openWater) L.push('OPEN-WATER SWIM (not pool).');
   if (conditions) L.push(conditions);
-  if (w.parts?.length) L.push('Includes, recorded separately on the watch: ' + w.parts.map(p => `${p.name} ${p.min ?? '?'} min${p.km ? ` ${Math.round(p.km * 10) / 10} km` : ''}`).join('; ') + ' (time included above).');
+  if (w.parts?.length) L.push('Includes, recorded separately on the watch: ' + w.parts.map(p => `${p.name} ${p.min ?? '?'} min${p.km ? ` ${wDist(p)}` : ''}`).join('; ') + ' (time included above).');
   if (w.exNotes && Object.keys(w.exNotes).length) L.push('Athlete’s comments on exercises: ' + Object.entries(w.exNotes).map(([e, t]) => `${e}: "${t}"`).join('; '));
   if (w.sets?.length) L.push('Sets done: ' + Object.entries(w.sets.reduce((a, x) => ((a[x.ex] = a[x.ex] || []).push(`${x.w} kg × ${x.r}`), a), {})).map(([e, v]) => `${e}: ${v.join(', ')}`).join('; '));
   const rpe = f.rpe ?? w.rpe;

@@ -1,5 +1,6 @@
 // The "coach" logic: readiness score and weight suggestions.
 import { key, parse, addDays } from './dates';
+import { wDist } from './distance';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -91,6 +92,6 @@ export function summary(w) {
     const vol = w.sets.reduce((s, x) => s + (+x.w || 0) * (+x.r || 0), 0);
     return [w.merged?.length && w.min && `${w.min} min`, w.merged?.length && w.hr && `${w.hr} bpm avg`, `${w.sets.length} sets`, vol && `${Math.round(vol).toLocaleString()} kg lifted`].filter(Boolean).join(' · ');
   }
-  return [w.km ? w.km + ' km' : w.kmEst && `≈ ${w.kmEst} km (est.)`, w.min && w.min + ' min', w.hr && w.hr + ' bpm avg', w.rpe && 'effort ' + w.rpe + '/10', w.load && 'load ' + w.load]
+  return [w.km ? wDist(w) : w.kmEst && `≈ ${w.kmEst} km (est.)`, w.min && w.min + ' min', w.hr && w.hr + ' bpm avg', w.rpe && 'effort ' + w.rpe + '/10', w.load && 'load ' + w.load]
     .filter(Boolean).join(' · ');
 }

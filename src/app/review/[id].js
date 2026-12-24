@@ -24,6 +24,7 @@ import { decoupling } from '../../lib/streams';
 import { repTargets } from '../../lib/targets';
 import { brickInfo, isOpenWater } from '../../lib/bricks';
 import { compareSession, plannedFor } from '../../lib/compliance';
+import { wDist } from '../../lib/distance';
 
 function Sec({ t, children }) {
   return (children && (!Array.isArray(children) || children.length) ? (
@@ -153,7 +154,7 @@ export default function Review() {
           <Text style={{ color: C.ink, fontWeight: '700' }}>Includes</Text>
           {w.parts.map(x => (
             <Pressable key={x.id} onPress={() => router.push(`/review/${x.id}`)} accessibilityRole="button" style={{ paddingVertical: 4 }}>
-              <Small>{x.name} · {x.min ?? '?'} min{x.km ? ` · ${Math.round(x.km * 10) / 10} km` : ''} ›</Small>
+              <Small>{x.name} · {x.min ?? '?'} min{x.km ? ` · ${wDist(x)}` : ''} ›</Small>
             </Pressable>
           ))}
           <Small>Recorded separately on your watch and linked to this session; its time is included above.</Small>

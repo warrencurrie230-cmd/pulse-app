@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { fmtDay } from '../lib/dates';
 import { linkChoices, linkOf, matchFor, sessionChoices } from '../lib/compliance';
 import { C, Small } from './ui';
+import { wDist } from '../lib/distance';
 
 function Choice({ title, sub, on, onPress }) {
   return (
@@ -54,7 +55,7 @@ export function SessionLink({ w, plan, pd, workouts, onLink }) {
           {choices.map(d => <Choice key={d.id} on={pd?.id === d.id} title={d.title} sub={`${fmtDay(d.date)}${d.when ? ` ${d.when}` : ''} · ${d.min} min${d.intensity ? ` · ${d.intensity}` : ''}`} onPress={() => pick(d.id)} />)}
           {!choices.length && <Small style={{ marginTop: 6 }}>No planned sessions within a week of this one.</Small>}
           {sameDay.length > 0 && <Small style={{ marginTop: 10 }}>Or was it part of another session that day, e.g. a warm-up recorded separately on your watch?</Small>}
-          {sameDay.map(x => <Choice key={'with' + x.id} title={`Part of ${x.name}`} sub={`${x.min ?? '?'} min${x.km ? ` · ${Math.round(x.km * 10) / 10} km` : ''} · its time is added to that session`} onPress={() => pick('with:' + x.id)} />)}
+          {sameDay.map(x => <Choice key={'with' + x.id} title={`Part of ${x.name}`} sub={`${x.min ?? '?'} min${x.km ? ` · ${wDist(x)}` : ''} · its time is added to that session`} onPress={() => pick('with:' + x.id)} />)}
           <Choice on={manual === 'none'} title="Extra session: not part of the plan" onPress={() => pick('none')} />
           {manual && <Choice title="Let Pulse decide again" sub="Matches by date and sport" onPress={() => pick(null)} />}
           <Link title="Cancel" onPress={() => setOpen(false)} />
@@ -83,7 +84,7 @@ export function DayLink({ pd, match, workouts, onLink }) {
       ) : (
         <View>
           <Small>Which session was {pd.title}? (3 days either side)</Small>
-          {choices.map(w => <Choice key={w.id} title={w.name} sub={`${fmtDay(w.date)} · ${w.min ?? '?'} min${w.km ? ` · ${Math.round(w.km * 10) / 10} km` : ''}`} onPress={() => pick(w.id)} />)}
+          {choices.map(w => <Choice key={w.id} title={w.name} sub={`${fmtDay(w.date)} · ${w.min ?? '?'} min${w.km ? ` · ${wDist(w)}` : ''}`} onPress={() => pick(w.id)} />)}
           <Link title="Cancel" onPress={() => setOpen(false)} />
         </View>
       )}

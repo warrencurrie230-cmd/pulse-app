@@ -17,6 +17,7 @@ import { repNotes, techParts } from './laps';
 import { brickRide, isOpenWater } from './bricks';
 import { niggleLines } from './niggles';
 import { moveLines } from './calendar';
+import { wDist } from './distance';
 
 // The Pulse Coach page in Claude.
 export const COACH_URL = 'https://claude.ai/artifact/CB1mW6smyYmtHLN7gG3iUt';
@@ -335,7 +336,7 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
   const recent = workouts.filter(w => w.date >= from).sort((a, b) => a.date.localeCompare(b.date));
   for (const w of recent) {
     let s = `${w.date} ${w.name} (${w.type}, ${w.min ?? '?'} min`;
-    if (w.km) s += `, ${r1(w.km)} km`;
+    if (w.km) s += `, ${wDist(w)}`;
     if (w.hr) s += `, avg HR ${Math.round(w.hr)}`;
     if (w.rpe) s += `, RPE ${w.rpe}`;
     if (w.load) s += `, load ${Math.round(w.load)}`;

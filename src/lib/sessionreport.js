@@ -9,10 +9,11 @@ import { RACES, fmtTime } from './performance';
 import { upcoming } from './races';
 import { predictedFinish } from './raceplan';
 import { ftpHistory } from './bests';
+import { distText } from './distance';
 
 const mmss = t => { if (t == null || !isFinite(t)) return '–'; t = Math.round(t); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
 const r1 = v => Math.round(v * 10) / 10;
-const kmTxt = km => (km == null ? '–' : km < 1 ? `${Math.round(km * 1000)} m` : `${r1(km)} km`);
+const kmTxt = km => distText(km, false) || '–';
 const mTxt = m => (m == null ? '–' : m >= 1000 ? `${r1(m / 1000)} km` : `${Math.round(m)} m`);
 const day = d => parse(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
 const longDay = d => parse(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -251,7 +252,7 @@ export function buildReport(w, ctx) {
     };
     const km = month.reduce((a, x) => a + (x.km || 0), 0), mins = month.reduce((a, x) => a + (x.min || 0), 0);
     const planned = (plan?.days || []).filter(d => d.date.slice(0, 7) === w.date.slice(0, 7) && d.type === (k === 'gym' ? 'strength' : k)).reduce((a, d) => a + (d.min || 0), 0);
-    rep.tracker.foot = `${monthName(w.date).charAt(0) + monthName(w.date).slice(1).toLowerCase()} so far: ${k === 'gym' ? `${month.length} session${month.length > 1 ? 's' : ''}, ${mins} min` : `${isSwim ? `${(km).toFixed(1)} km` : kmTxt(km)} in ${month.length} ${k === 'bike' ? 'ride' : k === 'swim' ? 'swim' : 'run'}${month.length > 1 ? 's' : ''}, ${Math.round(mins / 6) / 10} h`}${planned ? `. Planned for the month: ${Math.round(planned / 6) / 10} h` : ''}.`;
+    rep.tracker.foot = `${monthName(w.date).charAt(0) + monthName(w.date).slice(1).toLowerCase()} so far: ${k === 'gym' ? `${month.length} session${month.length > 1 ? 's' : ''}, ${mins} min` : `${distText(km, isSwim) || kmTxt(km)} in ${month.length} ${k === 'bike' ? 'ride' : k === 'swim' ? 'swim' : 'run'}${month.length > 1 ? 's' : ''}, ${Math.round(mins / 6) / 10} h`}${planned ? `. Planned for the month: ${Math.round(planned / 6) / 10} h` : ''}.`;
   }
 
   // Race predictions.

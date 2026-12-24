@@ -38,7 +38,7 @@ export function cardData(w, workouts, metrics, races) {
     stats = [S('pin', 'Distance', w.km ? Math.round(w.km * 1000).toLocaleString('en-GB') : null, 'm'), S('clock', 'Time', w.min ? mmss(secs) : null, ''), S('gauge', 'Avg pace', p ? mmss(p) : null, '/100m'),
       S('wave', 'Stroke rate', w.cad ?? null, 'spm'), S('heart', 'Heart rate', w.hr ?? null, 'bpm'), w.kcal ? S('bolt', 'Calories', Math.round(w.kcal), 'kcal') : S('bolt', 'Load', w.load ? Math.round(w.load) : null, '')];
   } else if (sport === 'Bike') {
-    stats = [S('pin', 'Distance', km != null ? r2(km).toFixed(1) : null, w.km ? 'km' : 'km est.'), S('clock', 'Time', w.min ? mmss(secs) : null, ''), S('gauge', 'Avg speed', km && w.min ? (km / (w.min / 60)).toFixed(1) : null, 'km/h'),
+    stats = [S('pin', 'Distance', km != null ? r2(km).toFixed(2) : null, w.km ? 'km' : 'km est.'), S('clock', 'Time', w.min ? mmss(secs) : null, ''), S('gauge', 'Avg speed', km && w.min ? (km / (w.min / 60)).toFixed(1) : null, 'km/h'),
       S('bolt', 'Avg power', w.watts ? Math.round(w.watts) : null, 'W'), S('heart', 'Heart rate', w.hr ?? null, 'bpm'),
       w.elev ? S('mountain', 'Elevation', Math.round(w.elev), 'm') : w.kcal ? S('flame', 'Calories', Math.round(w.kcal), 'kcal') : S('wave', 'Cadence', w.cad ?? null, 'rpm')];
   } else {
@@ -47,10 +47,10 @@ export function cardData(w, workouts, metrics, races) {
       S('mountain', 'Elevation', w.elev != null ? Math.round(w.elev) : null, 'm'), S('heart', 'Heart rate', w.hr ?? null, 'bpm'), w.kcal ? S('bolt', 'Calories', Math.round(w.kcal), 'kcal') : S('bolt', 'Load', w.load ? Math.round(w.load) : null, '')];
   }
   const title = brick ? 'BRICK RUN' : kind === 'RIDE' ? (/virtual/i.test(w.sport || '') ? 'INDOOR RIDE' : 'RIDE') : kind === 'OPEN WATER' ? 'OPEN WATER SWIM' : kind === 'SWIM' ? 'POOL SWIM' : kind;
-  const sub = `${brick ? `OFF THE BIKE${brick.ride.km ? ` · AFTER ${Math.round(brick.ride.km)} KM RIDE` : ''} · ` : ''}${dayText(w.date)}`;
+  const sub = `${brick ? `OFF THE BIKE${brick.ride.km ? ` · AFTER ${brick.ride.km.toFixed(2)} KM RIDE` : ''} · ` : ''}${dayText(w.date)}`;
   const r = upcoming(races || [], w.date)[0];
   const race = r ? { days: Math.round((parse(r.date) - parse(w.date)) / 864e5), name: (r.name || RACES[r.kind]?.label || 'Race').toUpperCase(), line: `${RACES[r.kind]?.label || ''} · ${dayText(r.date)} ${r.date.slice(0, 4)}`.replace(/^ · /, '').toUpperCase() } : null;
-  const tags = [kind, km != null && sport !== 'Swim' ? `${r2(km).toFixed(sport === 'Bike' ? 1 : 2)} KM` : w.km ? `${Math.round(w.km * 1000)} M` : null, zoneTag(w)].filter(Boolean);
+  const tags = [kind, km != null && sport !== 'Swim' ? `${r2(km).toFixed(2)} KM` : w.km ? `${Math.round(w.km * 1000)} M` : null, zoneTag(w)].filter(Boolean);
   return { title, sub, stats, tags, race, routeName: (w.name || '').toUpperCase(), pool: sport === 'Swim' && !ow ? (w.pool ? `${w.pool} M POOL` : 'POOL') : null, indoor: sport === 'Bike' && /virtual/i.test(w.sport || '') };
 }
 
