@@ -1,6 +1,6 @@
 // SESSION CARD screen: preview a session's card, change the wording, add sponsor logos, then save or share it.
 import { useEffect, useState } from 'react';
-import { Image, Platform, ScrollView, Text, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useData } from '../../lib/store';
 import { cardData, drawCard, shrinkLogo } from '../../lib/sessioncard';
@@ -12,6 +12,8 @@ const pickFile = () => new Promise(res => {
   input.onchange = () => res(input.files?.[0] || null);
   input.click();
 });
+
+const STYLES = [['auto', 'Auto'], ['original', 'Own colours'], ['white', 'All white'], ['badge', 'White badge']];
 
 const NO_KIT = { sponsors: [{}, {}, {}], who: '' }, NO_WORDS = {};
 
@@ -81,7 +83,7 @@ export default function SessionCardScreen() {
 
       <H2>Sponsors</H2>
       <Card>
-        <Small>Add your sponsors’ logos once (PNG with a see-through background looks best) and they go on every card. The first two sit side by side at the top; the third goes underneath with its label, e.g. BIKE FIT PARTNER. With none, the card shows PULSE and your name.</Small>
+        <Small>Add your sponsors’ logos once and they go on every card. Pulse removes a plain background (like a white box), trims the edges and turns dark logos white so they show on the navy card. If one still looks wrong, try Own colours, All white or White badge under it. The first two sit side by side at the top; the third goes underneath with its label, e.g. BIKE FIT PARTNER. With none, the card shows PULSE and your name.</Small>
         {[0, 1, 2].map(i => {
           const s = kit.sponsors?.[i] || {};
           return (
@@ -94,6 +96,19 @@ export default function SessionCardScreen() {
                 <Button kind="ghost" title={s.logo ? 'Change logo' : 'Add logo'} onPress={() => upload(i)} />
                 {s.logo ? <Button kind="ghost" title="Remove" onPress={() => setSponsor(i, { logo: null })} /> : null}
               </Row>
+              {s.logo ? (
+                <Row style={{ marginTop: 6, flexWrap: 'wrap', gap: 6 }}>
+                  {STYLES.map(([k, label]) => {
+                    const on = (s.style || 'auto') === k;
+                    return (
+                      <Pressable key={k} onPress={() => setSponsor(i, { style: k })} accessibilityRole="button" accessibilityState={{ selected: on }}
+                        style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, minHeight: 36, justifyContent: 'center', backgroundColor: on ? C.ink : 'transparent', borderWidth: 1, borderColor: on ? C.ink : C.line }}>
+                        <Text style={{ color: on ? '#fff' : C.ink, fontWeight: '600' }}>{label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </Row>
+              ) : null}
               <Field label="Name (shown if there’s no logo)" value={s.name || ''} onChangeText={v => setSponsor(i, { name: v })} />
               {i === 2 && <Field label="Label" value={s.label || ''} onChangeText={v => setSponsor(i, { label: v })} placeholder="e.g. BIKE FIT PARTNER" />}
             </View>

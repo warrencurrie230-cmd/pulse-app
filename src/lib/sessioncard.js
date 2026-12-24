@@ -50,7 +50,7 @@ export function cardData(w, workouts, metrics, races) {
   const sub = `${brick ? `OFF THE BIKE${brick.ride.km ? ` · AFTER ${brick.ride.km.toFixed(2)} KM RIDE` : ''} · ` : ''}${dayText(w.date)}`;
   const r = upcoming(races || [], w.date)[0];
   const race = r ? { days: Math.round((parse(r.date) - parse(w.date)) / 864e5), name: (r.name || RACES[r.kind]?.label || 'Race').toUpperCase(), line: `${RACES[r.kind]?.label || ''} · ${dayText(r.date)} ${r.date.slice(0, 4)}`.replace(/^ · /, '').toUpperCase() } : null;
-  const tags = [kind, km != null && sport !== 'Swim' ? `${r2(km).toFixed(2)} KM` : w.km ? `${Math.round(w.km * 1000)} M` : null, zoneTag(w)].filter(Boolean);
+  const tags = [kind, km != null && sport !== 'Swim' ? `${r2(km).toFixed(2)} KM` : w.km ? `${Math.round(w.km * 1000).toLocaleString("en-GB")} M` : null, zoneTag(w)].filter(Boolean);
   return { title, sub, stats, tags, race, routeName: (w.name || '').toUpperCase(), pool: sport === 'Swim' && !ow ? (w.pool ? `${w.pool} M POOL` : 'POOL') : null, indoor: sport === 'Bike' && /virtual/i.test(w.sport || '') };
 }
 
@@ -88,10 +88,93 @@ const rule = (ctx, x1, y, x2) => { ctx.save(); ctx.strokeStyle = LINE; ctx.lineW
 const vrule = (ctx, x, y1, y2) => { ctx.save(); ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke(); ctx.restore(); };
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
-// A logo fitted inside a box, keeping its shape.
-function fit(ctx, img, x, y, w, h, align = 'left') {
-  const k = Math.min(w / img.width, h / img.height), dw = img.width * k, dh = img.height * k;
+// Logos: clean each one up so it sits well on the navy card.
+// - Solid bars or borders along an edge of the picture are cut off.
+// - Black or grey logos on a light background become white, with see-through gaps where the logo was
+//   white inside, so details (like the splash in a glass) still show.
+// - On a dark background (even a patterned one), the grey background goes and the logo's colours stay.
+// - A colourful logo on a light background loses the background; if it's dark it goes on a white badge.
+// You can choose per logo: auto, own colours, all white, or on a white badge.
+const LUM = (p, i) => 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+const SAT = (p, i) => Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]);
+function cleanLogo(img, style = 'auto') {
+  let c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  let g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  let W0 = c.width, H0 = c.height, px = g.getImageData(0, 0, W0, H0).data;
+  const at = (x, y) => (y * W0 + x) * 4;
+  // 1. cut off solid bars along the edges (a row or column that's nearly all one colour, unlike the background)
+  const uniform = (cells) => { const f = cells[0]; let same = 0; for (const i of cells) if (Math.abs(LUM(px, i) - LUM(px, f)) < 25 && px[i + 3] > 200) same++; return same / cells.length > 0.97; };
+  const row = y => Array.from({ length: W0 }, (_, x) => at(x, y)), col = x => Array.from({ length: H0 }, (_, y) => at(x, y));
+  let t = 0, bt = H0 - 1, l = 0, r = W0 - 1;
+  while (t < bt && uniform(row(t))) t++;
+  while (bt > t && uniform(row(bt))) bt--;
+  while (l < r && uniform(col(l))) l++;
+  while (r > l && uniform(col(r))) r--;
+  // the background is the colour just inside the cut (or the corner if nothing was cut)
+  const bgAt = [at(Math.max(0, l - 1), Math.max(0, t - 1)), at(Math.min(W0 - 1, r + 1), Math.max(0, t - 1)), at(Math.max(0, l - 1), Math.min(H0 - 1, bt + 1))];
+  const bgL = bgAt.map(i => LUM(px, i)).sort((x, y) => x - y)[1], bgSee = bgAt.filter(i => px[i + 3] < 40).length >= 2;
+  // crop away the bars, keeping a 1-pixel margin
+  if (t > 0 || l > 0 || bt < H0 - 1 || r < W0 - 1) {
+    const x0 = Math.max(0, l - 1), y0 = Math.max(0, t - 1), w = Math.min(W0 - 1, r + 1) - x0 + 1, h = Math.min(H0 - 1, bt + 1) - y0 + 1;
+    // a bar that differs from the background is dropped, not kept in the margin
+    const n2 = document.createElement('canvas'); n2.width = w; n2.height = h; n2.getContext('2d').drawImage(c, l, t, r - l + 1, bt - t + 1, l - x0, t - y0, r - l + 1, bt - t + 1);
+    c = n2; g = c.getContext('2d'); W0 = w; H0 = h;
+  }
+  const id = g.getImageData(0, 0, W0, H0); px = id.data;
+  if (style === 'badge') return finish(c, g, id, style);
+  // what's in the logo (pixels that aren't background)
+  let n = 0, lum = 0, sat = 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 40 && Math.abs(LUM(px, i) - bgL) > 60) { n++; lum += LUM(px, i); sat += SAT(px, i); }
+  lum = n ? lum / n : 128; sat = n ? sat / n : 0;
+  const lightBg = !bgSee && bgL > 170, darkBg = !bgSee && bgL < 90;
+  if (lightBg && sat < 40 && style !== 'original') {
+    // black/grey ink on white: white ink, see-through paper
+    for (let i = 0; i < px.length; i += 4) { const a = Math.max(0, Math.min(1, (bgL - 25 - LUM(px, i)) / (bgL - 25 - Math.min(lum, 80)))); px[i] = px[i + 1] = px[i + 2] = 255; px[i + 3] = Math.round(a * px[i + 3]); }
+  } else if (darkBg) {
+    // dark background, patterned or not: drop dark-to-mid greys, keep white and coloured parts
+    for (let i = 0; i < px.length; i += 4) { if (SAT(px, i) < 45) { const a = Math.max(0, Math.min(1, (LUM(px, i) - bgL - 70) / 60)); px[i + 3] = Math.round(a * px[i + 3]); } }
+    if (style === 'white') for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255; }
+  } else if (!bgSee) {
+    // a colourful logo on a light background: remove the background from the edges inwards
+    const bg = [px[0], px[1], px[2]], near = i => Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) < 70;
+    const seen = new Uint8Array(W0 * H0), stack = [];
+    for (let x = 0; x < W0; x++) stack.push(x, 0, x, H0 - 1);
+    for (let y = 0; y < H0; y++) stack.push(0, y, W0 - 1, y);
+    while (stack.length) {
+      const y = stack.pop(), x = stack.pop(), k = y * W0 + x;
+      if (x < 0 || y < 0 || x >= W0 || y >= H0 || seen[k] || !near(k * 4)) continue;
+      seen[k] = 1; px[k * 4 + 3] = 0; stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+    }
+    if (style === 'auto' && lum < 95) return cleanLogo(img, 'badge');
+    if (style === 'white') for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255; }
+  } else if (style === 'white' || (style === 'auto' && lum < 95)) {
+    for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255; }
+  }
+  return finish(c, g, id, style);
+}
+// trim empty margins (and add the white badge when chosen)
+function finish(c, g, id, style) {
+  g.putImageData(id, 0, 0);
+  const px = id.data, W0 = c.width, H0 = c.height;
+  let x0 = W0, y0 = H0, x1 = -1, y1 = -1;
+  if (style === 'badge') { x0 = 0; y0 = 0; x1 = W0 - 1; y1 = H0 - 1; }
+  else for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) if (px[(y * W0 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 < 0) return c;
+  const pad = style === 'badge' ? Math.round(Math.max(x1 - x0, y1 - y0) * 0.08) : 0;
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1 + pad * 2; out.height = y1 - y0 + 1 + pad * 2;
+  const o = out.getContext('2d');
+  if (style === 'badge') { o.fillStyle = '#fff'; rrect(o, 0, 0, out.width, out.height, pad); o.fill(); }
+  o.drawImage(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, pad, pad, x1 - x0 + 1, y1 - y0 + 1);
+  return out;
+}
+
+// Fit a logo in its box so different shapes look the same size: wide logos fill the width,
+// square ones don't tower over them. Returns the width used.
+function fit(ctx, img, x, y, w, h, align = 'left', area = w * h * 0.55) {
+  const k = Math.min(w / img.width, h / img.height, Math.sqrt(area / (img.width * img.height)));
+  const dw = img.width * k, dh = img.height * k;
   ctx.drawImage(img, align === 'center' ? x + (w - dw) / 2 : x, y + (h - dh) / 2, dw, dh);
+  return dw;
 }
 
 // Satellite map tiles (Esri World Imagery) behind the route, darkened to match the card.
@@ -134,20 +217,20 @@ export async function drawCard(canvas, d, route, opts = {}) {
 
   // Sponsors: two logos side by side at the top, then a partner with its label.
   const sp = (opts.sponsors || []).filter(s => s.logo || s.name);
-  const logos = await Promise.all(sp.map(s => loadImg(s.logo)));
+  const logos = (await Promise.all(sp.map(s => loadImg(s.logo)))).map((img, i) => { try { return img && cleanLogo(img, sp[i].style); } catch { return img; } });
   let y = 80;
   if (sp.length) {
     const top = sp.slice(0, 2);
     top.forEach((s, i) => {
       const bx = L + i * ((LR - L) / 2 + 30), bw = (LR - L) / 2 - 60;
-      if (logos[i]) fit(ctx, logos[i], bx, y, bw, 170, i ? 'center' : 'left'); else text(ctx, s.name.toUpperCase(), bx, y + 110, { size: 56, weight: 800, max: bw });
+      if (logos[i]) fit(ctx, logos[i], bx, y + 10, bw, 150, top.length > 1 ? 'center' : 'left'); else text(ctx, s.name.toUpperCase(), bx, y + 110, { size: 56, weight: 800, max: bw });
     });
     if (top.length > 1) vrule(ctx, (L + LR) / 2, y + 10, y + 160);
     y += 200; rule(ctx, L, y, LR);
     if (sp[2]) {
       const s = sp[2];
       let lx = L;
-      if (logos[2]) { const k = 70 / logos[2].height; ctx.drawImage(logos[2], L, y + 28, logos[2].width * k, 70); lx = L + logos[2].width * k + 30; } else lx = L + text(ctx, s.name.toUpperCase(), L, y + 80, { size: 44, weight: 800 }) + 30;
+      if (logos[2]) lx = L + fit(ctx, logos[2], L, y + 22, 420, 82, 'left', 420 * 82 * 0.6) + 34; else lx = L + text(ctx, s.name.toUpperCase(), L, y + 80, { size: 44, weight: 800 }) + 30;
       if (s.label) text(ctx, s.label.toUpperCase(), lx, y + 76, { size: 28, weight: 600, color: MUTE, spacing: 4 });
       y += 125; rule(ctx, L, y, LR);
     }
