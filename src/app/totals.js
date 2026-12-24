@@ -26,6 +26,16 @@ function SportCard({ sp, o, title }) {
         {sp !== 'Swim' && o.elev > 0 && <Stat v={`${Math.round(o.elev).toLocaleString()} m`} label="climbing" />}
         <Stat v={kmText(sp, o.longest)} label="longest" />
       </Row>
+      {sp === 'Swim' && o.owN > 0 && (
+        <View style={{ marginTop: 10, gap: 6 }}>
+          {[['Pool', o.n - o.owN, o.km - o.owKm, o.secs - o.owSecs, null], ['Open water', o.owN, o.owKm, o.owSecs, o.owLongest]].filter(x => x[1] > 0).map(([label, n, km, secs, longest]) => (
+            <View key={label} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6 }}>
+              <Text style={{ fontWeight: '700', color: C.ink }}>{label}</Text>
+              <Small>{kmText(sp, km)} · {hours(secs)} · {avgPace(sp, km, secs)} · {n.toLocaleString()} swim{n === 1 ? '' : 's'}{longest ? ` · longest ${kmText(sp, longest)}` : ''}</Small>
+            </View>
+          ))}
+        </View>
+      )}
       {o.inN > 0 && sp !== 'Swim' && (
         <Small style={{ marginTop: 8 }}>
           {sp === 'Bike' ? 'Outdoor only' : 'Outdoor only'}: {kmText(sp, o.km - o.inKm)} · {avgPace(sp, o.km - o.inKm, o.secs - o.inSecs)}. Indoor ({o.inN} {sp === 'Bike' ? 'trainer rides' : 'treadmill runs'}): {kmText(sp, o.inKm)} · {avgPace(sp, o.inKm, o.inSecs)}.
@@ -44,7 +54,8 @@ export default function Totals() {
   const t = data.totals;
   const run = async force => { setErr(null); setBusy('Starting…'); const r = await loadTotals(force, y => setBusy(`Reading ${y}…`)); setBusy(null); if (!r.ok) setErr(r.error); };
   // On open: the first time reads your whole history, later just this year and last.
-  useEffect(() => { if (creds) loadTotals(false, y => setBusy(`Reading ${y}…`)).then(r => { setBusy(null); if (!r.ok) setErr(r.error); }); }, [creds]); // eslint-disable-line react-hooks/exhaustive-deps -- on open, once logged in
+  // totals saved before pool and open water were split are read again once
+  useEffect(() => { if (creds) loadTotals(Object.values(data.totals?.years || {}).some(y => y.sports?.Swim?.n && y.sports.Swim.owN == null) ? 'all' : false, y => setBusy(`Reading ${y}…`)).then(r => { setBusy(null); if (!r.ok) setErr(r.error); }); }, [creds]); // eslint-disable-line react-hooks/exhaustive-deps -- on open, once logged in
 
   const rows = data.strava?.rows;
   const ys = withStrava(t?.years, rows);
@@ -97,12 +108,15 @@ export default function Totals() {
               {['Year', 'Distance', 'Time', sp === 'Bike' ? 'Speed' : 'Pace'].map((h, i) => <Text key={h} style={{ flex: i === 0 ? 0.7 : 1, color: C.mute, fontSize: 12, fontWeight: '600' }}>{h}</Text>)}
             </Row>
             {years.filter(y => ys[y].sports[sp].n).map(y => { const o = ys[y].sports[sp]; return (
-              <Row key={y} style={{ flexWrap: 'nowrap', paddingVertical: 5, borderTopWidth: 1, borderTopColor: C.line }}>
+              <View key={y} style={{ borderTopWidth: 1, borderTopColor: C.line }}>
+              <Row style={{ flexWrap: 'nowrap', paddingVertical: 5 }}>
                 <Text style={{ flex: 0.7, color: C.ink, fontWeight: '700' }}>{y}</Text>
                 <Text style={{ flex: 1, color: C.ink, fontSize: 13 }}>{kmText(sp, o.km)}</Text>
                 <Text style={{ flex: 1, color: C.ink, fontSize: 13 }}>{hours(o.secs)}</Text>
                 <Text style={{ flex: 1, color: C.ink, fontSize: 13 }}>{avgPace(sp, o.km, o.secs)}</Text>
               </Row>
+              {sp === 'Swim' && o.owN > 0 && <Small style={{ fontSize: 12, marginTop: -3, marginBottom: 3 }}>Pool {kmText(sp, o.km - o.owKm)} · open water {kmText(sp, o.owKm)} ({avgPace(sp, o.owKm, o.owSecs)})</Small>}
+              </View>
             ); })}
           </Card>
         ))}

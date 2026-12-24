@@ -2,7 +2,7 @@
 // Download or Delete Your Account → Request your archive). Pulse reads activities.csv from it (or from the
 // zip itself) and keeps one short row per swim, ride and run, to fill your totals back to your first session.
 // intervals.icu can't share activities it got from Strava, so without this those years are missing.
-import { discipline } from './totals';
+import { discipline, isOpen } from './totals';
 
 // --- CSV (quoted fields can hold commas and line breaks) ---
 export function parseCsv(text) {
@@ -94,7 +94,7 @@ export async function readStravaFile(file) {
 }
 
 // --- add Strava rows into the yearly totals, skipping sessions intervals.icu already counted ---
-const blank = () => ({ n: 0, km: 0, secs: 0, elev: 0, inN: 0, inKm: 0, inSecs: 0, longest: 0 });
+const blank = () => ({ n: 0, km: 0, secs: 0, elev: 0, inN: 0, inKm: 0, inSecs: 0, longest: 0, owN: 0, owKm: 0, owSecs: 0, owLongest: 0 });
 const noSteps = () => ({ total: 0, days: 0, best: 0, bestDate: null, over10k: 0 });
 const SP = { S: 'Swim', B: 'Bike', R: 'Run' };
 const dayNo = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
@@ -109,13 +109,14 @@ export function withStrava(years, rows) {
     const [d, sp, km] = s.split('|');
     (seen[sp] ||= []).push([dayNo(d), +km]);
   }
-  for (const [d, s, km, secs, elev, indoor] of rows) {
+  for (const [d, s, km, secs, elev, indoor, name] of rows) {
     const sp = SP[s], dn = dayNo(d), y = d.slice(0, 4);
     if ((seen[sp] || []).some(([x, k]) => Math.abs(x - dn) <= 1 && Math.abs(k - km) <= Math.max(0.05, km * 0.05))) { if (out[y]) out[y].dupes++; continue; }
     const yr = (out[y] ||= { sports: { Swim: blank(), Bike: blank(), Run: blank() }, hidden: 0, steps: noSteps(), fromStrava: 0, dupes: 0 });
     const o = yr.sports[sp];
     o.n++; o.km += km; o.secs += secs; o.elev += elev; o.longest = Math.max(o.longest, km);
     if (indoor) { o.inN++; o.inKm += km; o.inSecs += secs; }
+    if (sp === 'Swim' && isOpen('', name)) { o.owN = (o.owN || 0) + 1; o.owKm = (o.owKm || 0) + km; o.owSecs = (o.owSecs || 0) + secs; o.owLongest = Math.max(o.owLongest || 0, km); }
     yr.fromStrava++;
   }
   return out;

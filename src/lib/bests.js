@@ -2,6 +2,7 @@
 // from intervals.icu's power and pace curves, which it works out from every activity file it has.
 // Periods: all time, the last 12 months and the last 90 days.
 import { getPath } from './intervals';
+import { OPEN_WATER } from './totals';
 
 export const PERIODS = [['all', 'All time'], ['1y', 'Last 12 months'], ['90d', 'Last 90 days']];
 export const POWER_POINTS = [[5, '5 s'], [15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [1200, '20 min'], [1800, '30 min'], [3600, '1 hour'], [7200, '2 hours']];
@@ -128,7 +129,7 @@ export function owFromSessions(swims, from) {
 // Bests from your Strava history (the archive's activities.csv): whole sessions only, as the archive has
 // each session's total distance and time but not the fastest stretch inside it. For each distance: the
 // fastest session at least that long, at its average pace. kind: run, swim (pool) or ow (open water).
-const OPEN = /open water|ocean|sea\b|lake|dam\b|river|bay|beach/i;
+const OPEN = OPEN_WATER;
 export function stravaBests(rows, kind, from) {
   const want = kind === 'run' ? 'R' : 'S', targets = kind === 'run' ? RUN_POINTS.filter(([m]) => m >= 1000) : (kind === 'ow' ? OW_POINTS : SWIM_POINTS).filter(([m]) => m >= 400);
   const xs = (rows || []).filter(r => r[1] === want && r[2] > 0 && r[3] > 0 && (!from || r[0] >= from) && (want === 'R' || (kind === 'ow') === OPEN.test(r[6] || '')));

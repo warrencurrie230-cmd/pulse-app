@@ -12,7 +12,10 @@ export function discipline(type) {
 }
 const indoor = t => /virtual|indoor|trainer/i.test(String(t || ''));
 
-const blank = () => ({ n: 0, km: 0, secs: 0, elev: 0, inN: 0, inKm: 0, inSecs: 0, longest: 0 });
+const blank = () => ({ n: 0, km: 0, secs: 0, elev: 0, inN: 0, inKm: 0, inSecs: 0, longest: 0, owN: 0, owKm: 0, owSecs: 0, owLongest: 0 });
+// An open-water swim: intervals.icu's OpenWaterSwim type, or a swim named like one.
+export const OPEN_WATER = /open\s*water|ocean|sea\b|lake|dam\b|river|bay|beach/i;
+export const isOpen = (type, name) => /openwater/i.test(String(type || '').replace(/\s/g, '')) || OPEN_WATER.test(name || '');
 
 // Adds one year of raw intervals.icu activities into { Swim, Bike, Run } totals. hidden: activities
 // intervals.icu can't share (e.g. ones it got from Strava), which come without distance or time.
@@ -28,6 +31,7 @@ export function sumYear(list) {
     seen.push(`${String(a.start_date_local || '').slice(0, 10)}|${sp}|${km.toFixed(2)}`);
     o.n++; o.km += km; o.secs += secs; o.elev += +a.total_elevation_gain || 0; o.longest = Math.max(o.longest, km);
     if (indoor(a.type)) { o.inN++; o.inKm += km; o.inSecs += secs; }
+    if (sp === 'Swim' && isOpen(a.type, a.name)) { o.owN++; o.owKm += km; o.owSecs += secs; o.owLongest = Math.max(o.owLongest, km); }
   }
   return { sports: out, hidden, seen };
 }
@@ -65,7 +69,7 @@ export function allTime(years) {
   let hidden = 0;
   for (const y of Object.values(years || {})) {
     hidden += y.hidden || 0;
-    for (const sp of DISCIPLINES) for (const k of Object.keys(out[sp])) out[sp][k] = k === 'longest' ? Math.max(out[sp][k], y.sports[sp][k]) : out[sp][k] + y.sports[sp][k];
+    for (const sp of DISCIPLINES) for (const k of Object.keys(out[sp])) out[sp][k] = /longest/i.test(k) ? Math.max(out[sp][k], y.sports[sp][k] || 0) : out[sp][k] + (y.sports[sp][k] || 0);
   }
   return { sports: out, hidden };
 }
