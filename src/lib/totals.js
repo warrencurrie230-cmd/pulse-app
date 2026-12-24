@@ -19,15 +19,17 @@ const blank = () => ({ n: 0, km: 0, secs: 0, elev: 0, inN: 0, inKm: 0, inSecs: 0
 export function sumYear(list) {
   const out = { Swim: blank(), Bike: blank(), Run: blank() };
   let hidden = 0;
+  const seen = []; // "date|Sport|km" for each session counted, so Strava history can skip the same ones
   for (const a of list || []) {
     const sp = discipline(a.type);
     if (!a.type || (a.distance == null && a.moving_time == null && a.elapsed_time == null)) { hidden++; continue; }
     if (!sp) continue;
     const km = (+a.distance || 0) / 1000, secs = +a.moving_time || +a.elapsed_time || 0, o = out[sp];
+    seen.push(`${String(a.start_date_local || '').slice(0, 10)}|${sp}|${km.toFixed(2)}`);
     o.n++; o.km += km; o.secs += secs; o.elev += +a.total_elevation_gain || 0; o.longest = Math.max(o.longest, km);
     if (indoor(a.type)) { o.inN++; o.inKm += km; o.inSecs += secs; }
   }
-  return { sports: out, hidden };
+  return { sports: out, hidden, seen };
 }
 
 // Steps in a year of intervals.icu wellness rows (from your watch via Garmin).

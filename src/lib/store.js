@@ -38,7 +38,7 @@ const secure = Platform.OS === 'web'
   : { get: k => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: k => SecureStore.deleteItemAsync(k) };
 
 const lapsBusy = new Set(); // sessions whose laps are being fetched
-const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null, liftLog: {}, gact: {}, supps: [], cardKit: null, cardText: {} };
+const EMPTY = { manual: {}, synced: {}, workouts: [], activities: [], settings: { plan: 'hybrid' }, coachPlan: null, food: {}, myFoods: [], shop: {}, lastSync: null, garmin: {}, feel: {}, weather: { home: null, routes: [] }, wx: null, athlete: {}, race: null, races: null, coachReviews: {}, laps: {}, checkins: [], lastBackup: null, streams: {}, niggles: {}, moves: [], results: [], links: {}, conditions: {}, totals: null, raceWeek: {}, gear: [], transitions: [], glucose: [], bests: null, gsynced: {}, lastGarmin: null, liftLog: {}, gact: {}, supps: [], cardKit: null, cardText: {}, strava: null };
 const Ctx = createContext(null);
 let wxBusy = false; // a forecast request is on its way
 
@@ -217,6 +217,8 @@ export function DataProvider({ children }) {
           return { ok: true };
         } catch (e) { return { ok: false, error: e?.message || 'Couldn’t get your history.' }; }
       },
+      // Strava history (from Strava's archive): kept as short rows, added into the totals.
+      saveStrava: rows => update(() => ({ strava: rows ? { rows, at: Date.now() } : null })),
       // Personal bests from intervals.icu's power and pace curves. Fetched again after 6 hours.
       loadBests: async force => {
         if (!creds) return { ok: false, error: 'Connect intervals.icu in Settings first.' };

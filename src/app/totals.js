@@ -1,8 +1,9 @@
 // DISTANCE AND TIME: swim, bike and run totals with average pace or speed, all time and year by year.
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useData } from '../lib/store';
 import { DISCIPLINES, allTime, avgPace, hours, kmText } from '../lib/totals';
+import { readStravaFile, withStrava } from '../lib/stravaimport';
 import { Button, C, Card, H2, Row, Small } from '../components/ui';
 
 const COL = { Swim: '#338ced', Bike: C.mid, Run: C.coral };
@@ -35,7 +36,8 @@ function SportCard({ sp, o, title }) {
 }
 
 export default function Totals() {
-  const { data, creds, loadTotals } = useData();
+  const { data, creds, loadTotals, saveStrava } = useData();
+  const [smsg, setSmsg] = useState(null);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const [year, setYear] = useState('all');
@@ -44,9 +46,30 @@ export default function Totals() {
   // On open: the first time reads your whole history, later just this year and last.
   useEffect(() => { if (creds) loadTotals(false, y => setBusy(`Reading ${y}…`)).then(r => { setBusy(null); if (!r.ok) setErr(r.error); }); }, [creds]); // eslint-disable-line react-hooks/exhaustive-deps -- on open, once logged in
 
-  const years = Object.keys(t?.years || {}).sort((a, b) => b - a);
-  const all = allTime(t?.years);
-  const shown = year === 'all' ? all : t.years[year];
+  const rows = data.strava?.rows;
+  const ys = withStrava(t?.years, rows);
+  const years = Object.keys(ys).sort((a, b) => b - a);
+  const all = allTime(ys);
+  const shown = year === 'all' ? all : ys[year];
+  const fromStrava = Object.values(ys).reduce((a, y) => a + (y.fromStrava || 0), 0);
+  // Strava archive: pick activities.csv or the zip Strava emailed.
+  const pick = () => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = '.csv,.zip,text/csv,application/zip';
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      setSmsg({ text: 'Reading your Strava history…' });
+      try {
+        const r = await readStravaFile(f);
+        saveStrava(r);
+        // older saved totals don't list which sessions intervals.icu counted: read them again so nothing counts twice
+        if (creds && Object.values(t?.years || {}).some(y => !y.seen)) await run('all');
+        setSmsg({ text: `Added your Strava history: ${r.length.toLocaleString()} swims, rides and runs from ${r[0][0].slice(0, 4)} to ${r[r.length - 1][0].slice(0, 4)}. Sessions intervals.icu already had are only counted once.` });
+      } catch (e) { setSmsg({ bad: true, text: e?.message || 'Couldn’t read that file.' }); }
+    };
+    input.click();
+  };
   const first = years[years.length - 1];
 
   return (
@@ -54,7 +77,7 @@ export default function Totals() {
       {!creds && <Small>Connect intervals.icu in Settings to see your totals.</Small>}
       {busy && <Small>Getting your history from intervals.icu: {busy}</Small>}
       {err && <Text style={{ color: C.low }}>{err}</Text>}
-      {t && years.length > 0 && (<>
+      {years.length > 0 && (<>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {['all', ...years].map(y => (
             <Pressable key={y} onPress={() => setYear(y)} accessibilityRole="button" accessibilityState={{ selected: year === y }}
@@ -73,7 +96,7 @@ export default function Totals() {
             <Row style={{ flexWrap: 'nowrap', paddingVertical: 4 }}>
               {['Year', 'Distance', 'Time', sp === 'Bike' ? 'Speed' : 'Pace'].map((h, i) => <Text key={h} style={{ flex: i === 0 ? 0.7 : 1, color: C.mute, fontSize: 12, fontWeight: '600' }}>{h}</Text>)}
             </Row>
-            {years.filter(y => t.years[y].sports[sp].n).map(y => { const o = t.years[y].sports[sp]; return (
+            {years.filter(y => ys[y].sports[sp].n).map(y => { const o = ys[y].sports[sp]; return (
               <Row key={y} style={{ flexWrap: 'nowrap', paddingVertical: 5, borderTopWidth: 1, borderTopColor: C.line }}>
                 <Text style={{ flex: 0.7, color: C.ink, fontWeight: '700' }}>{y}</Text>
                 <Text style={{ flex: 1, color: C.ink, fontSize: 13 }}>{kmText(sp, o.km)}</Text>
@@ -83,9 +106,25 @@ export default function Totals() {
             ); })}
           </Card>
         ))}
-        <Small style={{ marginTop: 12 }}>Moving time and distance from intervals.icu, back to your first year there. Average pace or speed is total distance ÷ total moving time, so it includes easy sessions.{all.hidden ? ` ${all.hidden.toLocaleString()} activities couldn’t be counted: intervals.icu doesn’t share activities it got from Strava. Upload from Garmin straight to intervals.icu (or import your Garmin history there) to include them.` : ''}</Small>
-        <Small style={{ marginTop: 6 }}>Updated {new Date(t.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.</Small>
-        <Button kind="ghost" title="Read my whole history again" style={{ marginTop: 8, alignSelf: 'flex-start' }} disabled={!!busy} onPress={() => run('all')} />
+        <Small style={{ marginTop: 12 }}>Moving time and distance from intervals.icu{fromStrava ? `, plus ${fromStrava.toLocaleString()} sessions from your Strava history that intervals.icu doesn’t have` : ''}. Average pace or speed is total distance ÷ total moving time, so it includes easy sessions.{all.hidden && !rows ? ` ${all.hidden.toLocaleString()} activities couldn’t be counted: intervals.icu doesn’t share activities it got from Strava. Add your Strava history below to include them.` : ''}</Small>
+        {t && <Small style={{ marginTop: 6 }}>Updated {new Date(t.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.</Small>}
+        {creds && <Button kind="ghost" title="Read my whole history again" style={{ marginTop: 8, alignSelf: 'flex-start' }} disabled={!!busy} onPress={() => run('all')} />}
+      </>)}
+
+      {Platform.OS === 'web' && (<>
+        <H2>Strava history</H2>
+        <Card>
+          {rows ? (
+            <Small>Added {new Date(data.strava.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {rows.length.toLocaleString()} swims, rides and runs from {rows[0][0].slice(0, 4)} to {rows[rows.length - 1][0].slice(0, 4)}. Pulse keeps only the date, sport, distance, time and climbing of each one. New sessions keep coming from intervals.icu, so you only need to do this once.</Small>
+          ) : (
+            <Small>intervals.icu can’t share sessions it got from Strava, so older years can be missing here. To add them, get your archive from Strava (once):{'\n'}1. On strava.com (in a browser, not the app): Settings → My Account → Download or Delete Your Account → Get Started → Request Your Archive.{'\n'}2. Strava emails you a link, usually within a few hours. Download the zip on your phone.{'\n'}3. Tap Add Strava history below and choose the zip (or activities.csv from inside it).</Small>
+          )}
+          <Row style={{ marginTop: 10 }}>
+            <Button title={rows ? 'Add a newer archive' : 'Add Strava history'} onPress={pick} />
+            {rows && <Button kind="ghost" title="Remove it" onPress={() => { saveStrava(null); setSmsg(null); }} />}
+          </Row>
+          {smsg && <Text style={{ color: smsg.bad ? C.low : C.go, marginTop: 8, fontWeight: '600' }}>{smsg.text}</Text>}
+        </Card>
       </>)}
     </ScrollView>
   );
