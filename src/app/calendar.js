@@ -15,6 +15,9 @@ const TYPE_COL = { swim: '#338ced', bike: '#c98500', run: C.coral, strength: C.p
 const SPORT_COL = { Swim: '#338ced', Bike: '#c98500', Run: C.coral, Strength: C.plum };
 const MARK = { go: ['✓', C.go], mid: ['~', C.mid], low: ['✗', C.low], missed: ['✗', C.low] };
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+// Done sessions that weren't in the plan (or on a rest day) show as an outlined bar, e.g. "+ Swim 32".
+const doneTitle = w => `+${sportOf(w) === 'Strength' ? 'Gym' : sportOf(w) || w.name.split(' ')[0]}${w.min ? ` ${Math.round(w.min)}` : ''}`;
+const extrasOf = (items, done) => done.filter(w => !items.some(x => x.w?.id === w.id));
 const shortTitle = pd => `${pd.type === 'sport' ? pd.title.split(' ')[0] : pd.type[0].toUpperCase() + pd.type.slice(1)}${pd.min ? ` ${pd.min}` : ''}`;
 
 function Cell({ c, info, sel, target, onPress, race }) {
@@ -33,6 +36,11 @@ function Cell({ c, info, sel, target, onPress, race }) {
       {items.map(({ pd }) => (
         <View key={pd.id} style={{ marginTop: 2, borderRadius: 4, paddingHorizontal: 2, backgroundColor: TYPE_COL[pd.type] || '#a59ca8' }}>
           <Text numberOfLines={1} style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>{shortTitle(pd)}</Text>
+        </View>
+      ))}
+      {extrasOf(items, done).slice(0, 2).map(w => (
+        <View key={'x' + w.id} style={{ marginTop: 2, borderRadius: 4, paddingHorizontal: 2, borderWidth: 1.5, borderColor: SPORT_COL[sportOf(w)] || '#a59ca8', backgroundColor: sel ? '#fff' : 'transparent' }}>
+          <Text numberOfLines={1} style={{ fontSize: 9, color: SPORT_COL[sportOf(w)] || C.ink, fontWeight: '800' }}>{doneTitle(w)}</Text>
         </View>
       ))}
       <View style={{ flexDirection: 'row', gap: 2, marginTop: 3, flexWrap: 'wrap' }}>
@@ -117,7 +125,7 @@ export default function Calendar() {
           {row.map(c => <Cell key={c.k} c={c} race={(data.races || []).find(r => r.date === c.k)} info={info[c.k]} sel={!moving && c.k === sel} target={canMoveTo(c.k)} onPress={() => tap(c.k)} />)}
         </View>
       ))}
-      <Small style={{ marginTop: 8 }}>Bar: planned session. Dots: what you did (blue swim, gold bike, coral run, plum strength). ✓ on plan · ~ partly · ✗ missed.</Small>
+      <Small style={{ marginTop: 8 }}>Solid bar: planned session. Outlined bar (+): an extra session you did that wasn&apos;t planned. Dots: everything you did (blue swim, gold bike, coral run, plum strength). ✓ on plan · ~ partly · ✗ missed.</Small>
 
       {ask && from && (
         <Card style={{ marginTop: 12, borderWidth: 1.5, borderColor: C.coral }}>
@@ -151,7 +159,7 @@ export default function Calendar() {
       {!moving && (<>
         <H2>{fmtDay(sel)}{sel === t ? ' · today' : ''}</H2>
         <Card>
-          {!day.items.length && <Small>{cp && sel >= cp.start && sel <= cp.end ? 'Rest day in your plan.' : 'Nothing planned.'}</Small>}
+          {!day.items.length && <Small>{cp && sel >= cp.start && sel <= cp.end ? (day.done.length ? 'Planned as a rest day, but you trained: shown as an extra session.' : 'Rest day in your plan.') : day.done.length ? 'Nothing was planned: shown as an extra session.' : 'Nothing planned.'}</Small>}
           {day.items.map((x, i) => (
             <View key={x.pd.id} style={{ marginTop: i ? 12 : 0, paddingTop: i ? 12 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
               <Text style={{ fontWeight: '700', color: C.ink }}>Planned: {sessionLabel(x.pd)}</Text>
@@ -163,7 +171,7 @@ export default function Calendar() {
           {day.done.length > 0 && <Text style={{ fontWeight: '700', color: C.ink, marginTop: day.items.length ? 12 : 8 }}>Done</Text>}
           {day.done.map(w => (
             <Pressable key={w.id} onPress={() => router.push(`/review/${w.id}`)} style={{ marginTop: 4, minHeight: 40, justifyContent: 'center' }}>
-              <Text style={{ color: C.ink }}>✓ {w.name} · {w.min ?? '?'} min <Text style={{ color: C.coral }}>Review ›</Text></Text>
+              <Text style={{ color: C.ink }}>✓ {w.name} · {w.min != null ? Math.round(w.min) : '?'} min{extrasOf(day.items, [w]).length ? <Text style={{ color: SPORT_COL[sportOf(w)] || C.mute, fontWeight: '700' }}> · extra</Text> : null} <Text style={{ color: C.coral }}>Review ›</Text></Text>
             </Pressable>
           ))}
         </Card>
