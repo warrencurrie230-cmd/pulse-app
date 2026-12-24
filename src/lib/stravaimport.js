@@ -36,13 +36,13 @@ export function stravaDate(s) {
 }
 const num = v => { const x = parseFloat(String(v ?? '').replace(/,/g, '')); return isNaN(x) ? 0 : x; };
 
-// activities.csv → rows [date, sport (S/B/R), km, seconds, climbing m, indoor 0/1].
+// activities.csv → rows [date, sport (S/B/R), km, seconds, climbing m, indoor 0/1, name].
 export function stravaRows(text) {
   const all = parseCsv(text.replace(/^\uFEFF/, ''));
   if (!all.length) throw new Error('That file is empty.');
   const h = all[0].map(x => x.trim().toLowerCase());
   const first = name => h.indexOf(name), last = name => h.lastIndexOf(name);
-  const iDate = first('activity date'), iType = first('activity type');
+  const iDate = first('activity date'), iType = first('activity type'), iName = first('activity name');
   if (iDate < 0 || iType < 0) throw new Error('That isn’t Strava’s activities.csv. Choose activities.csv from your Strava archive (or the archive zip itself).');
   // "Distance" comes twice: first in km (or miles, if your Strava is in miles), later in metres.
   const iDistM = first('distance') !== last('distance') ? last('distance') : -1, iDist = first('distance');
@@ -57,7 +57,7 @@ export function stravaRows(text) {
     if (sp === 'Swim' && iDistM < 0 && km > 20) km /= 1000; // a swim distance given in metres
     const secs = Math.round(num(r[iMove]) || num(r[iElapsed]));
     if (!km && !secs) continue;
-    out.push([date, sp[0], Math.round(km * 1000) / 1000, secs, Math.round(num(r[iElev])), /virtual|indoor/i.test(r[iType]) ? 1 : 0]);
+    out.push([date, sp[0], Math.round(km * 1000) / 1000, secs, Math.round(num(r[iElev])), /virtual|indoor/i.test(r[iType]) ? 1 : 0, String(iName >= 0 ? r[iName] : '').slice(0, 60)]);
   }
   if (!out.length) throw new Error('No swims, rides or runs found in that file.');
   return out.sort((a, b) => a[0].localeCompare(b[0]));

@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { router } from 'expo-router';
 import { useData } from '../lib/store';
-import { PERIODS, fmtDur, ftpHistory, owFromSessions, paceOf } from '../lib/bests';
+import { PERIODS, fasterOf, fmtDur, ftpHistory, owFromSessions, paceOf, stravaBests } from '../lib/bests';
 import { isOpenWater } from '../lib/bricks';
 import { distText } from '../lib/distance';
 import { addDays, fmtDay, key } from '../lib/dates';
@@ -54,10 +54,12 @@ export default function Bests() {
   const from = per === '1y' ? key(addDays(new Date(), -365)) : per === '90d' ? key(addDays(new Date(), -90)) : null;
   const owWhole = sport === 'ow' ? owFromSessions(owSwims, from) : null;
   const curvePts = b?.[sport]?.[per]?.points || [];
-  const pts = sport === 'ow' && !curvePts.length ? owWhole.points : curvePts;
+  const sv = data.strava?.rows, fromSv = (f) => (sport === 'bike' ? [] : stravaBests(sv, sport, f));
+  const pts = fasterOf(sport === 'ow' && !curvePts.length ? owWhole.points : curvePts, fromSv(from));
   const ftp = ftpHistory(data.activities);
-  const all = b?.[sport]?.all?.points?.length ? b[sport].all.points : sport === 'ow' ? owFromSessions(owSwims).points : [];
-  const isBest = p => per !== 'all' && all.some(a => a.label === p.label && a.by?.id && a.by.id === p.by?.id);
+  const all = fasterOf(b?.[sport]?.all?.points?.length ? b[sport].all.points : sport === 'ow' ? owFromSessions(owSwims).points : [], fromSv(null));
+  const same = (x, y) => (x?.id ? x.id === y?.id : x?.strava && y?.strava && x.date === y.date && x.name === y.name);
+  const isBest = p => per !== 'all' && all.some(a => a.label === p.label && same(a.by, p.by));
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
@@ -67,7 +69,7 @@ export default function Bests() {
       {!creds && <Small style={{ marginTop: 14 }}>Connect intervals.icu in Settings to see your best efforts.</Small>}
       {creds && !b && sport !== 'ow' && <Small style={{ marginTop: 14 }}>{err || 'Getting your best efforts from intervals.icu…'}</Small>}
 
-      {(b || (sport === 'ow' && owSwims.length > 0)) && (
+      {(b || (sport === 'ow' && owSwims.length > 0) || (sv && sport !== 'bike')) && (
         <Card style={{ marginTop: 14 }}>
           {!pts.length && <Small>No {sport === 'bike' ? 'power data from rides' : sport === 'run' ? 'runs with distance' : sport === 'ow' ? 'open-water swims with distance' : 'swims with distance'} in this period.</Small>}
           {pts.length > 0 && (
@@ -78,18 +80,19 @@ export default function Bests() {
             </Row>
           )}
           {pts.map(p => (
-            <Pressable key={p.label} disabled={!p.by} onPress={() => router.push(`/review/${p.by.id}`)} accessibilityRole={p.by ? 'button' : undefined}
+            <Pressable key={p.label} disabled={!p.by?.id} onPress={() => router.push(`/review/${p.by.id}`)} accessibilityRole={p.by?.id ? 'button' : undefined}
               style={{ paddingVertical: 7, borderTopWidth: 1, borderTopColor: C.line }}>
               <Row style={{ flexWrap: 'nowrap' }}>
                 <Text style={{ flex: 1, color: C.ink, fontWeight: '700' }}>{p.label}{isBest(p) ? ' 🏆' : ''}</Text>
                 <Text style={{ width: 90, color: C.ink, fontWeight: '800', textAlign: 'right', fontVariant: ['tabular-nums'] }}>{sport === 'bike' ? `${p.watts} W` : fmtDur(p.secs)}</Text>
                 <Text style={{ width: 80, color: C.mute, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{sport === 'bike' ? (p.wkg ?? '–') : paceOf(p.secs, p.m, sport === 'run' ? 1000 : 100)}</Text>
               </Row>
-              {p.by && <Small style={{ fontSize: 12 }}>{p.by.date ? fmtDay(p.by.date) + ' ' + p.by.date.slice(0, 4) : ''}{p.by.name ? ` · ${p.by.name}` : ''} ›</Small>}
+              {p.by && <Small style={{ fontSize: 12 }}>{p.by.date ? fmtDay(p.by.date) + ' ' + p.by.date.slice(0, 4) : ''}{p.by.name ? ` · ${p.by.name}` : ''}{p.by.strava ? ' · from Strava' : ' ›'}</Small>}
             </Pressable>
           ))}
           {per !== 'all' && pts.some(isBest) && <Small style={{ marginTop: 6 }}>🏆 also your all-time best.</Small>}
-          {sport === 'ow' && pts.some(p => p.whole) && <Small style={{ marginTop: 6 }}>Worked out from your whole open-water swims (the fastest swim at least that long, at its average pace), as intervals.icu has no open-water best efforts for this period. Times inside a longer swim aren’t counted, so these are a little slower than true bests.</Small>}
+          {pts.some(p => p.by?.strava) && <Small style={{ marginTop: 6 }}>“From Strava”: a whole session from your Strava history, at its average pace (the fastest session at least that long). Strava’s archive only has each session’s total, so a fast stretch inside a longer session isn’t counted there; intervals.icu’s best efforts cover that for your recent sessions.</Small>}
+          {sport === 'ow' && pts.some(p => p.whole && !p.by?.strava) && <Small style={{ marginTop: 6 }}>Worked out from your whole open-water swims (the fastest swim at least that long, at its average pace), as intervals.icu has no open-water best efforts for this period. Times inside a longer swim aren’t counted, so these are a little slower than true bests.</Small>}
         </Card>
       )}
 

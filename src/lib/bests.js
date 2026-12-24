@@ -124,3 +124,24 @@ export function owFromSessions(swims, from) {
   const longest = xs.reduce((a, w) => (!a || w.km > a.km ? w : a), null);
   return { points, longest, count: xs.length };
 }
+
+// Bests from your Strava history (the archive's activities.csv): whole sessions only, as the archive has
+// each session's total distance and time but not the fastest stretch inside it. For each distance: the
+// fastest session at least that long, at its average pace. kind: run, swim (pool) or ow (open water).
+const OPEN = /open water|ocean|sea\b|lake|dam\b|river|bay|beach/i;
+export function stravaBests(rows, kind, from) {
+  const want = kind === 'run' ? 'R' : 'S', targets = kind === 'run' ? RUN_POINTS.filter(([m]) => m >= 1000) : (kind === 'ow' ? OW_POINTS : SWIM_POINTS).filter(([m]) => m >= 400);
+  const xs = (rows || []).filter(r => r[1] === want && r[2] > 0 && r[3] > 0 && (!from || r[0] >= from) && (want === 'R' || (kind === 'ow') === OPEN.test(r[6] || '')));
+  return targets.map(([m, label]) => {
+    const ok = xs.filter(r => r[2] * 1000 >= m * 0.98);
+    if (!ok.length) return null;
+    const best = ok.reduce((a, r) => (r[3] / r[2] < a[3] / a[2] ? r : a));
+    return { m, label, secs: Math.round((best[3] * m) / (best[2] * 1000)), whole: true, by: { strava: true, date: best[0], name: best[6] || 'Strava session' } };
+  }).filter(Boolean);
+}
+// Put two lists of bests together: the faster time for each distance.
+export function fasterOf(a, b) {
+  const by = {};
+  for (const p of [...(a || []), ...(b || [])]) if (!by[p.label] || p.secs < by[p.label].secs) by[p.label] = p;
+  return Object.values(by).sort((x, y) => x.m - y.m);
+}

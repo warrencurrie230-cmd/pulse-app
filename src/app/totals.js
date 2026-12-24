@@ -115,7 +115,7 @@ export default function Totals() {
         <H2>Strava history</H2>
         <Card>
           {rows ? (
-            <Small>Added {new Date(data.strava.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {rows.length.toLocaleString()} swims, rides and runs from {rows[0][0].slice(0, 4)} to {rows[rows.length - 1][0].slice(0, 4)}. Pulse keeps only the date, sport, distance, time and climbing of each one. New sessions keep coming from intervals.icu, so you only need to do this once.</Small>
+            <Small>Added {new Date(data.strava.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {rows.length.toLocaleString()} swims, rides and runs from {rows[0][0].slice(0, 4)} to {rows[rows.length - 1][0].slice(0, 4)}. Pulse keeps only the name, date, sport, distance, time and climbing of each one: they count in these totals and in your personal bests. New sessions keep coming from intervals.icu, so you only need to do this once.</Small>
           ) : (
             <Small>intervals.icu can’t share sessions it got from Strava, so older years can be missing here. To add them, get your archive from Strava (once):{'\n'}1. On strava.com (in a browser, not the app): Settings → My Account → Download or Delete Your Account → Get Started → Request Your Archive.{'\n'}2. Strava emails you a link, usually within a few hours. Download the zip on your phone.{'\n'}3. Tap Add Strava history below and choose the zip (or activities.csv from inside it).</Small>
           )}
