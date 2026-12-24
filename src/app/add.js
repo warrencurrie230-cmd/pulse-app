@@ -8,7 +8,7 @@ import { useData } from '../lib/store';
 import { fmtDay } from '../lib/dates';
 import { fmtTime } from '../lib/performance';
 import { distText } from '../lib/distance';
-import { Button, C, Card, H2, Small } from '../components/ui';
+import { Button, C, Card, Field, H2, Small } from '../components/ui';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SPORTS = { R: 'Run', B: 'Ride', S: 'Swim' };
@@ -30,8 +30,17 @@ export default function AddSessions() {
   const { d } = useLocalSearchParams();
   const { data, addImported } = useData();
   const [done, setDone] = useState(null);
-  const p = readPayload(d);
-  if (!p) return <View style={{ padding: 20 }}><Small>This link doesn’t have any sessions in it (or it got cut short). Ask for it again.</Small></View>;
+  const [pasted, setPasted] = useState('');
+  const fromPaste = (pasted.match(/[?&]d=([A-Za-z0-9_-]+)/) || [])[1];
+  const p = readPayload(d) || readPayload(fromPaste);
+  // On iPhone the home-screen app keeps its data apart from Safari, so links are pasted here rather than tapped.
+  if (!p) return (
+    <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <Small>Paste a link with sessions in it (one that starts with …/pulse-app/add?d=). Copy it from the chat, then press and hold in the box below and tap Paste.</Small>
+      <Field label="Link" value={pasted} onChangeText={setPasted} placeholder="https://…/pulse-app/add?d=…" autoCapitalize="none" autoCorrect={false} style={{ marginTop: 12 }} />
+      {pasted.trim() !== '' && <Text style={{ color: C.low, marginTop: 8 }}>That link doesn’t have any sessions in it (or it got cut short). Copy the whole link and try again.</Text>}
+    </ScrollView>
+  );
   const have = (data.strava?.rows || []);
   const isNew = r => !have.some(h => h[0] === r[0] && h[1] === r[1] && Math.abs(h[2] - r[2]) < 0.05);
   const add = () => setDone(addImported(p));

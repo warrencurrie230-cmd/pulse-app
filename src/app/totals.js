@@ -1,6 +1,7 @@
 // DISTANCE AND TIME: swim, bike and run totals with average pace or speed, all time and year by year.
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { useData } from '../lib/store';
 import { DISCIPLINES, allTime, avgPace, hours, kmText } from '../lib/totals';
 import { readStravaFile, withStrava } from '../lib/stravaimport';
@@ -135,6 +136,7 @@ export default function Totals() {
           )}
           <Row style={{ marginTop: 10 }}>
             <Button title={rows ? 'Add a newer archive' : 'Add Strava history'} onPress={pick} />
+            <Button kind="ghost" title="Paste a link" onPress={() => router.push('/add')} />
             {rows && <Button kind="ghost" title="Remove it" onPress={() => { saveStrava(null); setSmsg(null); }} />}
           </Row>
           {smsg && <Text style={{ color: smsg.bad ? C.low : C.go, marginTop: 8, fontWeight: '600' }}>{smsg.text}</Text>}
