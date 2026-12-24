@@ -218,6 +218,18 @@ export function DataProvider({ children }) {
         } catch (e) { return { ok: false, error: e?.message || 'Couldn’t get your history.' }; }
       },
       // Strava history (from Strava's archive): kept as short rows, added into the totals.
+      // Sessions from a link (see app/add.js): into the Strava history rows and race results, skipping ones already there.
+      addImported: p => {
+        const out = { rows: 0, results: 0 };
+        update(d => {
+          const rows = [...(d.strava?.rows || [])], results = [...(d.results || [])];
+          for (const r of p.rows) if (!rows.some(h => h[0] === r[0] && h[1] === r[1] && Math.abs(h[2] - r[2]) < 0.05)) { rows.push(r); out.rows++; }
+          for (const r of p.results) if (!results.some(x => x.id === r.id)) { results.push(r); out.results++; }
+          rows.sort((a, b) => a[0].localeCompare(b[0])); results.sort((a, b) => b.date.localeCompare(a.date));
+          return { strava: { rows, at: d.strava?.at || Date.now() }, results };
+        });
+        return out;
+      },
       saveStrava: rows => update(() => ({ strava: rows ? { rows, at: Date.now() } : null })),
       // Personal bests from intervals.icu's power and pace curves. Fetched again after 6 hours.
       loadBests: async force => {

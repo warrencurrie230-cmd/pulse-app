@@ -15,6 +15,7 @@ export default function RootLayout() {
         <Stack.Screen name="log-activity" options={{ title: 'Log an activity', presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="card/[id]" options={{ title: 'Session card' }} />
+        <Stack.Screen name="add" options={{ title: 'Add sessions' }} />
         <Stack.Screen name="shopping" options={{ title: '' }} />
         <Stack.Screen name="weather" options={{ title: 'Weather' }} />
         <Stack.Screen name="performance" options={{ title: 'Performance' }} />
