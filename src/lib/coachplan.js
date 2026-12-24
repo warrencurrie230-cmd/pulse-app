@@ -324,6 +324,12 @@ export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel 
       for (const e of food[d]) for (const f of Object.keys(t)) t[f] += +e[f] || 0;
       lines.push([d, ...Object.values(t).map(Math.round)].join(','));
     }
+    // Around training, and supplements: the last 14 days.
+    const since = key(addDays(now, -13)), item = e => `${e.name}${e.dose ? ` ${e.dose}` : ''}`;
+    const around = fed.filter(d => d >= since).map(d => [d, (food[d] || []).filter(e => /training/i.test(e.slot || ''))]).filter(([, l]) => l.length);
+    if (around.length) lines.push('', 'Fuel around training (last 14 days):', ...around.map(([d, l]) => `${d}: ${l.map(e => `${e.slot.toLowerCase()} ${item(e)}`).join('; ')}`));
+    const sup = fed.filter(d => d >= since).map(d => [d, (food[d] || []).filter(e => e.supp)]).filter(([, l]) => l.length);
+    if (sup.length) lines.push('', 'Supplements taken (last 14 days):', ...sup.map(([d, l]) => `${d}: ${l.map(item).join(', ')}`));
   }
   lines.push('', 'Sessions done:');
   const recent = workouts.filter(w => w.date >= from).sort((a, b) => a.date.localeCompare(b.date));

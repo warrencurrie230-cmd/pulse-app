@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useData } from '../../lib/store';
-import { SLOTS, plannedMeals, readFood, targets, totals } from '../../lib/nutrition';
+import { SLOTS, SLOT_TIP, plannedMeals, readFood, targets, totals } from '../../lib/nutrition';
 import { COACH_URL } from '../../lib/coachplan';
 import { paste } from '../../lib/clipboard';
 import { addDays, fmtDay, key, parse, today } from '../../lib/dates';
@@ -12,7 +12,7 @@ import { Bar, Button, C, Card, Field, H2, H3, Row, Screen, Small, s as ui } from
 
 const num = v => { const x = String(v ?? '').replace(',', '.').trim(); return x === '' || isNaN(+x) ? null : +x; };
 const slotNow = () => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 17 ? 'Snack' : h < 21 ? 'Dinner' : 'Snack'; };
-const macroLine = f => `${f.kcal ?? '?'} kcal · P ${f.protein ?? '?'} · C ${f.carbs ?? '?'} · F ${f.fat ?? '?'}`;
+const macroLine = f => (f.supp && !f.kcal ? `supplement${f.dose ? ` · ${f.dose}` : ''}` : `${f.supp && f.dose ? `${f.dose} · ` : ''}${f.kcal ?? '?'} kcal · P ${f.protein ?? '?'} · C ${f.carbs ?? '?'} · F ${f.fat ?? '?'}`);
 
 function Chip({ on, label, onPress, onLongPress }) {
   return (
@@ -37,7 +37,11 @@ function Meter({ label, v, goal, unit }) {
 }
 
 export default function Food() {
-  const { data, metrics, addFood, deleteFood, saveMyFood, deleteMyFood, addWater } = useData();
+  const { data, metrics, addFood, deleteFood, saveMyFood, deleteMyFood, addWater, saveSupp, deleteSupp } = useData();
+  const [sf, setSf] = useState(null); // new supplement form
+  const supps = data.supps || [];
+  const taken = name => entries.filter(e => e.supp && e.name === name);
+  const takeSupp = x => addFood(day, { name: x.name, dose: x.dose || '', supp: true, slot, kcal: x.kcal ?? 0, protein: x.protein ?? 0, carbs: x.carbs ?? 0, fat: x.fat ?? 0 });
   const [day, setDay] = useState(today());
   const [slot, setSlot] = useState(slotNow);
   const [form, setForm] = useState({ name: '', kcal: '', protein: '', carbs: '', fat: '', note: '' });
@@ -144,7 +148,7 @@ export default function Food() {
               {list.map(e => (
                 <Row key={e.id} style={{ flexWrap: 'nowrap', paddingVertical: 4 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: C.ink }}>{e.fromPhoto ? '📷 ' : ''}{e.name}</Text>
+                    <Text style={{ color: C.ink }}>{e.fromPhoto ? '📷 ' : e.supp ? '💊 ' : ''}{e.name}</Text>
                     <Small style={{ fontSize: 12 }}>{macroLine(e)}</Small>
                     {e.note ? <Small style={{ fontSize: 12 }} numberOfLines={3}>{e.note}</Small> : null}
                   </View>
@@ -156,6 +160,39 @@ export default function Food() {
             </View>
           );
         })}
+      </Card>
+
+      <H2>Supplements</H2>
+      <Card>
+        {supps.length === 0 && <Small>Add the supplements you take (creatine, protein, electrolytes, vitamins…). Then it’s one tap each day, and they’re listed with your meals.</Small>}
+        {supps.length > 0 && (<>
+          <Small>When did you take it?</Small>
+          <Row style={{ marginTop: 6, marginBottom: 6 }}>{SLOTS.map(sl => <Chip key={sl} label={sl} on={slot === sl} onPress={() => setSlot(sl)} />)}</Row>
+          <Small>Tap a supplement to log it in {slot}. Press and hold to remove it from your list.</Small>
+        </>)}
+        <Row style={{ marginTop: 8 }}>
+          {supps.map(x => {
+            const n = taken(x.name).length;
+            return <Chip key={x.name} on={n > 0} label={`${n ? '✓ ' : ''}${x.name}${x.dose ? ` ${x.dose}` : ''}${n > 1 ? ` ×${n}` : ''}`} onPress={() => takeSupp(x)} onLongPress={() => deleteSupp(x.name)} />;
+          })}
+        </Row>
+        {sf == null ? <Button kind="ghost" title="+ Add a supplement" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setSf({ name: '', dose: '', kcal: '', protein: '' })} /> : (
+          <View style={{ marginTop: 10, gap: 10 }}>
+            <Row style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+              <Field label="Supplement" value={sf.name} onChangeText={v => setSf(f => ({ ...f, name: v }))} placeholder="e.g. Creatine" style={{ minWidth: 0, flex: 2 }} />
+              <Field label="Dose" value={sf.dose} onChangeText={v => setSf(f => ({ ...f, dose: v }))} placeholder="e.g. 5 g" style={{ minWidth: 0 }} />
+            </Row>
+            <Row style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+              <Field label="kcal (if any)" value={sf.kcal} onChangeText={v => setSf(f => ({ ...f, kcal: v }))} keyboardType="number-pad" placeholder="0" style={{ minWidth: 0 }} />
+              <Field label="Protein g (if any)" value={sf.protein} onChangeText={v => setSf(f => ({ ...f, protein: v }))} keyboardType="decimal-pad" placeholder="0" style={{ minWidth: 0 }} />
+            </Row>
+            <Row>
+              <Button title="Save" onPress={() => { if (!sf.name.trim()) return; saveSupp({ name: sf.name.trim(), dose: sf.dose.trim(), kcal: num(sf.kcal), protein: num(sf.protein) }); setSf(null); }} />
+              <Button kind="ghost" title="Cancel" onPress={() => setSf(null)} />
+            </Row>
+          </View>
+        )}
+        <Small style={{ marginTop: 10, fontSize: 12 }}>Pulse keeps a record and shares it with your coach; it doesn’t give dosing advice. Check new supplements with your GP or pharmacist, especially if you take any medication.</Small>
       </Card>
 
       <H2>Snap a meal</H2>
@@ -178,6 +215,7 @@ export default function Food() {
       <H2>Add food</H2>
       <Card>
         <Row>{SLOTS.map(sl => <Chip key={sl} label={sl} on={slot === sl} onPress={() => setSlot(sl)} />)}</Row>
+        {SLOT_TIP[slot] ? <Small style={{ marginTop: 8 }}>{SLOT_TIP[slot]}</Small> : null}
         {data.myFoods.length > 0 && (<>
           <Small style={{ marginTop: 14 }}>My foods: tap to add to {slot}. Press and hold to remove from the list.</Small>
           <Row style={{ marginTop: 8 }}>

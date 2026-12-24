@@ -1,7 +1,13 @@
 // Food tracking: adding up what you ate and comparing it with your targets.
 import { planDay, todaysNutrition } from './coachplan';
 
-export const SLOTS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+// Training slots sit with the meals: what you have just before, during and after a session.
+export const SLOTS = ['Breakfast', 'Pre-training', 'During training', 'Post-training', 'Lunch', 'Snack', 'Dinner'];
+export const SLOT_TIP = {
+  'Pre-training': 'Anything in the 2 hours before a session: a snack, coffee, a gel. A snack counts here if you eat it to fuel the session.',
+  'During training': 'Gels, sports drink, bars or anything else you take while training.',
+  'Post-training': 'Your recovery snack or shake, within about an hour after.',
+};
 // Used when there's no coach plan yet. Change these to suit you.
 export const DEFAULT_TARGETS = { kcal: 2400, protein: 160, carbs: 250, fat: 75, water: 2 };
 
