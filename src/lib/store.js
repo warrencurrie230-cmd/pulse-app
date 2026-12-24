@@ -80,14 +80,19 @@ export function DataProvider({ children }) {
     } catch (e) { const error = e?.message || 'Garmin sync failed.'; setGsync({ busy: false, error }); return { ok: false, error }; }
   }, [update]);
 
+  // The first sync (or the first after this update) pulls a full year; after that, 8 weeks at a time.
+  const histFrom = useRef(null);
+  useEffect(() => { histFrom.current = data.historyFrom || null; }, [data.historyFrom]);
   const runSync = useCallback(async (c = creds) => {
     if (gconn) runGarmin(gconn);
     if (!c) return { ok: false, error: 'Connect intervals.icu in Settings first.' };
     setSync({ busy: true, error: null });
     try {
       const now = new Date();
-      const res = await pull(c, key(addDays(now, -SYNC_DAYS)), key(now));
-      update(d => ({ synced: { ...d.synced, ...res.metrics }, activities: mergeActivities(d.activities, res.activities), lastSync: Date.now(), ...(res.athlete ? { athlete: res.athlete } : {}) }));
+      const full = !histFrom.current, from = key(addDays(now, full ? -365 : -SYNC_DAYS));
+      const res = await pull(c, from, key(now));
+      if (full) histFrom.current = from;
+      update(d => ({ synced: { ...d.synced, ...res.metrics }, activities: mergeActivities(d.activities, res.activities), lastSync: Date.now(), ...(res.athlete ? { athlete: res.athlete } : {}), ...(full ? { historyFrom: from } : {}) }));
       setSync({ busy: false, error: null });
       return { ok: true, days: Object.keys(res.metrics).length, activities: res.activities.length };
     } catch (e) {
