@@ -4,11 +4,13 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { router } from 'expo-router';
 import { useData } from '../lib/store';
-import { PERIODS, fmtDur, ftpHistory, paceOf } from '../lib/bests';
-import { fmtDay } from '../lib/dates';
+import { PERIODS, fmtDur, ftpHistory, owFromSessions, paceOf } from '../lib/bests';
+import { isOpenWater } from '../lib/bricks';
+import { distText } from '../lib/distance';
+import { addDays, fmtDay, key } from '../lib/dates';
 import { Button, C, Card, H2, Row, Small } from '../components/ui';
 
-const SPORTS = [['bike', 'Bike', C.mid], ['run', 'Run', C.coral], ['swim', 'Swim', '#338ced']];
+const SPORTS = [['bike', 'Bike', C.mid], ['run', 'Run', C.coral], ['swim', 'Swim', '#338ced'], ['ow', 'Open water', '#0e3d7e']];
 
 function Chip({ on, label, onPress }) {
   return (
@@ -46,9 +48,15 @@ export default function Bests() {
   const [cw, setCw] = useState(0);
   const get = force => { setBusy(true); setErr(null); loadBests(force).then(r => { setBusy(false); if (!r.ok) setErr(r.error); }); };
   useEffect(() => { if (creds) loadBests(false).then(r => { if (!r.ok) setErr(r.error); }); }, [creds]); // eslint-disable-line react-hooks/exhaustive-deps -- on open, once logged in
-  const b = data.bests, cur = b?.[sport]?.[per], pts = cur?.points || [];
+  const b = data.bests;
+  // open water: intervals.icu's best efforts, or (if it has none) worked out from whole swims
+  const owSwims = (data.activities || []).filter(isOpenWater);
+  const from = per === '1y' ? key(addDays(new Date(), -365)) : per === '90d' ? key(addDays(new Date(), -90)) : null;
+  const owWhole = sport === 'ow' ? owFromSessions(owSwims, from) : null;
+  const curvePts = b?.[sport]?.[per]?.points || [];
+  const pts = sport === 'ow' && !curvePts.length ? owWhole.points : curvePts;
   const ftp = ftpHistory(data.activities);
-  const all = b?.[sport]?.all?.points || [];
+  const all = b?.[sport]?.all?.points?.length ? b[sport].all.points : sport === 'ow' ? owFromSessions(owSwims).points : [];
   const isBest = p => per !== 'all' && all.some(a => a.label === p.label && a.by?.id && a.by.id === p.by?.id);
 
   return (
@@ -57,11 +65,11 @@ export default function Bests() {
       <Row style={{ marginTop: 8 }}>{PERIODS.map(([k, l]) => <Chip key={k} label={l} on={per === k} onPress={() => setPer(k)} />)}</Row>
 
       {!creds && <Small style={{ marginTop: 14 }}>Connect intervals.icu in Settings to see your best efforts.</Small>}
-      {creds && !b && <Small style={{ marginTop: 14 }}>{err || 'Getting your best efforts from intervals.icu…'}</Small>}
+      {creds && !b && sport !== 'ow' && <Small style={{ marginTop: 14 }}>{err || 'Getting your best efforts from intervals.icu…'}</Small>}
 
-      {b && (
+      {(b || (sport === 'ow' && owSwims.length > 0)) && (
         <Card style={{ marginTop: 14 }}>
-          {!pts.length && <Small>No {sport === 'bike' ? 'power data from rides' : sport === 'run' ? 'runs with distance' : 'swims with distance'} in this period.</Small>}
+          {!pts.length && <Small>No {sport === 'bike' ? 'power data from rides' : sport === 'run' ? 'runs with distance' : sport === 'ow' ? 'open-water swims with distance' : 'swims with distance'} in this period.</Small>}
           {pts.length > 0 && (
             <Row style={{ flexWrap: 'nowrap', paddingBottom: 4 }}>
               <Text style={{ flex: 1, color: C.mute, fontSize: 12, fontWeight: '600' }}>{sport === 'bike' ? 'Duration' : 'Distance'}</Text>
@@ -81,8 +89,22 @@ export default function Bests() {
             </Pressable>
           ))}
           {per !== 'all' && pts.some(isBest) && <Small style={{ marginTop: 6 }}>🏆 also your all-time best.</Small>}
+          {sport === 'ow' && pts.some(p => p.whole) && <Small style={{ marginTop: 6 }}>Worked out from your whole open-water swims (the fastest swim at least that long, at its average pace), as intervals.icu has no open-water best efforts for this period. Times inside a longer swim aren’t counted, so these are a little slower than true bests.</Small>}
         </Card>
       )}
+
+      {sport === 'ow' && owWhole?.count > 0 && (<>
+        <H2>Open-water swims</H2>
+        <Card>
+          <Row style={{ flexWrap: 'nowrap' }}><Text style={{ flex: 1, color: C.ink }}>Swims in this period</Text><Text style={{ color: C.ink, fontWeight: '800' }}>{owWhole.count}</Text></Row>
+          {owWhole.longest && (
+            <Pressable onPress={() => router.push(`/review/${owWhole.longest.id}`)} accessibilityRole="button" style={{ paddingTop: 7, marginTop: 7, borderTopWidth: 1, borderTopColor: C.line }}>
+              <Row style={{ flexWrap: 'nowrap' }}><Text style={{ flex: 1, color: C.ink }}>Longest swim</Text><Text style={{ color: C.ink, fontWeight: '800' }}>{distText(owWhole.longest.km, true)}</Text></Row>
+              <Small style={{ fontSize: 12 }}>{fmtDay(owWhole.longest.date)} {owWhole.longest.date.slice(0, 4)} · {fmtDur(owWhole.longest.min * 60)} · {owWhole.longest.name} ›</Small>
+            </Pressable>
+          )}
+        </Card>
+      </>)}
 
       {b && sport === 'bike' && (b.bike?.all?.curve?.length > 0) && (<>
         <H2>Power curve</H2>
