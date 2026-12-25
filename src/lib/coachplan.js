@@ -7,7 +7,9 @@ import { raceListLines } from './races';
 import { seasonLines } from './season';
 import { transitionLines } from './transitions';
 import { glucoseLines } from './glucose';
-import { bestLines } from './bests';
+import { bestLines, fmtDur, stravaBests } from './bests';
+import { DISCIPLINES, allTime, kmText } from './totals';
+import { withStrava } from './stravaimport';
 import { garminLines } from './garmin';
 import { loadByDay, readiness } from './coach';
 import { LIB, PLANS } from './library';
@@ -308,11 +310,31 @@ function weekLines(metrics, workouts, plan, food, now, race) {
   return L;
 }
 
-export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {}, niggles = {}, moves = [], glucose = [], bests = null } = {}) {
+// Long-term volume per year (intervals.icu plus Strava history, each session once) and best whole sessions, so the
+// coach knows the athlete's background, not only the last 8 weeks.
+function historyLines(totals, strava, today) {
+  const years = withStrava(totals?.years || {}, strava?.rows || []);
+  const ys = Object.keys(years).sort().reverse();
+  if (!ys.length) return [];
+  const NAMES = { Swim: 'swim', Bike: 'bike', Run: 'run', Row: 'rowing', Paddle: 'kayak/paddle' };
+  const line = (label, sp) => `${label}: ` + (DISCIPLINES.filter(k => sp[k]?.n).map(k => `${NAMES[k]} ${sp[k].n}× ${kmText(k, sp[k].km)} ${Math.round(sp[k].secs / 360) / 10} h`).join(', ') || 'none');
+  const out = ['TRAINING HISTORY (sessions per year, from intervals.icu and their Strava history):'];
+  for (const y of ys.slice(0, 5)) out.push(line(y === today.slice(0, 4) ? `${y} so far` : y, years[y].sports));
+  out.push(line(`All time since ${ys[ys.length - 1]}`, allTime(years).sports));
+  const rows = strava?.rows || [];
+  const sb = [['run', 'run'], ['swim', 'pool swim'], ['ow', 'open-water swim']].map(([k, n]) => {
+    const pts = stravaBests(rows, k).filter(p => ['5 km', '10 km', 'Half marathon', '400 m', '750 m', '1500 m', '1.9 km'].includes(p.label));
+    return pts.length ? `${n} ${pts.map(p => `${p.label} ${fmtDur(p.secs)} (${p.by.date})`).join(', ')}` : null;
+  }).filter(Boolean);
+  if (sb.length) out.push('Best whole sessions in their Strava history (average pace over a session at least that long): ' + sb.join('; '));
+  return out;
+}
+
+export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {}, niggles = {}, moves = [], glucose = [], bests = null, totals = null, strava = null } = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...garminLines(metrics, Array.from({ length: 7 }, (_, i) => key(addDays(now, i - 6)))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...historyLines(totals, strava, key(now)), ...garminLines(metrics, Array.from({ length: 7 }, (_, i) => key(addDays(now, i - 6)))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));

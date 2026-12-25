@@ -49,7 +49,7 @@ function SportCard({ sp, o, title }) {
 }
 
 export default function Totals() {
-  const { data, creds, loadTotals, saveStrava } = useData();
+  const { data, creds, loadTotals, saveStrava, addImported } = useData();
   const [smsg, setSmsg] = useState(null);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
@@ -77,9 +77,11 @@ export default function Totals() {
       try {
         const r = await readStravaFile(f);
         saveStrava(r);
+        const races = (r.results || []).filter(x => !(data.results || []).some(y => y.id === x.id)).length;
+        if (r.results?.length) addImported({ rows: [], results: r.results });
         // older saved totals don't list which sessions intervals.icu counted: read them again so nothing counts twice
         if (creds && Object.values(t?.years || {}).some(y => !y.seen)) await run('all');
-        setSmsg({ text: `Added your Strava history: ${r.length.toLocaleString()} sessions from ${r[0][0].slice(0, 4)} to ${r[r.length - 1][0].slice(0, 4)}. Sessions intervals.icu already had are only counted once.` });
+        setSmsg({ text: `Added your Strava history: ${r.length.toLocaleString()} sessions from ${r[0][0].slice(0, 4)} to ${r[r.length - 1][0].slice(0, 4)}. Sessions intervals.icu already had are only counted once.${races ? ` Also added ${races} race result${races === 1 ? '' : 's'} (see Race results).` : ''}` });
       } catch (e) { setSmsg({ bad: true, text: e?.message || 'Couldn’t read that file.' }); }
     };
     input.click();

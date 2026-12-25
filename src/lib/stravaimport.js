@@ -97,7 +97,11 @@ export function pulseRows(text) {
   const rows = (Array.isArray(j?.rows) ? j.rows : []).filter(r => Array.isArray(r) && DATE_RE.test(r[0]) && FROM_CODE[r[1]] && n(r[2]) && n(r[3]))
     .map(r => [r[0], r[1], n(r[2]), Math.round(n(r[3])), Math.round(n(r[4]) || 0), r[5] ? 1 : 0, String(r[6] || '').slice(0, 60)]);
   if (!rows.length) throw new Error('No sessions found in that file.');
-  return rows.sort((a, b) => a[0].localeCompare(b[0]));
+  rows.sort((a, b) => a[0].localeCompare(b[0]));
+  // races in the file go into Race results
+  rows.results = (Array.isArray(j.results) ? j.results : []).filter(r => r && DATE_RE.test(r.date) && ['Run', 'Bike', 'Swim'].includes(r.sport) && n(r.km) && n(r.min) && typeof r.name === 'string')
+    .map(r => ({ id: String(r.id || r.date + r.name).slice(0, 60), sport: r.sport, name: r.name.slice(0, 80), date: r.date, km: n(r.km), min: n(r.min), elev: n(r.elev), hr: n(r.hr), maxHr: null, watts: null, np: null, cad: null, place: null, of: null, agPlace: null, effort: null, temp: null, wind: null, course: ['Flat', 'Rolling', 'Hilly'].includes(r.course) ? r.course : null, water: null, wetsuit: false, carbs: null, fluid: null, notes: typeof r.notes === 'string' ? r.notes.slice(0, 200) : null }));
+  return rows;
 }
 
 export async function readStravaFile(file) {
