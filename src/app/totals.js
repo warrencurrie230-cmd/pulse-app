@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useData } from '../lib/store';
 import { DISCIPLINES, allTime, avgPace, hours, kmText } from '../lib/totals';
 import { readStravaFile, withStrava } from '../lib/stravaimport';
-import { Button, C, Card, H2, Row, Small } from '../components/ui';
+import { Button, C, Card, Field, H2, Row, Small } from '../components/ui';
 
 const COL = { Swim: '#338ced', Bike: C.mid, Run: C.coral, Row: '#2f9e8f', Paddle: '#d9a13b' };
 const NAME = { Swim: 'Swim', Bike: 'Bike', Run: 'Run', Row: 'Rowing', Paddle: 'Kayak and paddling' };
@@ -49,7 +49,8 @@ function SportCard({ sp, o, title }) {
 }
 
 export default function Totals() {
-  const { data, creds, loadTotals, saveStrava, addImported } = useData();
+  const { data, creds, loadTotals, saveStrava, addImported, setPaceFrom } = useData();
+  const [pf, setPf] = useState(data.paceFrom || '');
   const [smsg, setSmsg] = useState(null);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
@@ -77,6 +78,7 @@ export default function Totals() {
       try {
         const r = await readStravaFile(f);
         saveStrava(r);
+        if (r.paceFrom) { setPaceFrom(r.paceFrom); setPf(r.paceFrom); }
         const races = (r.results || []).filter(x => !(data.results || []).some(y => y.id === x.id)).length;
         if (r.results?.length) addImported({ rows: [], results: r.results });
         // older saved totals don't list which sessions intervals.icu counted: read them again so nothing counts twice
@@ -134,7 +136,7 @@ export default function Totals() {
         <H2>Strava history</H2>
         <Card>
           {rows ? (
-            <Small>Added {new Date(data.strava.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {rows.length.toLocaleString()} swims, rides and runs from {rows[0][0].slice(0, 4)} to {rows[rows.length - 1][0].slice(0, 4)}. Pulse keeps only the name, date, sport, distance, time and climbing of each one: they count in these totals and in your personal bests. New sessions keep coming from intervals.icu, so you only need to do this once.</Small>
+            <Small>Added {new Date(data.strava.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {rows.length.toLocaleString()} sessions from {rows[0][0].slice(0, 4)} to {rows[rows.length - 1][0].slice(0, 4)}. Pulse keeps only the name, date, sport, distance, time and climbing of each one: they count in these totals and in your personal bests. New sessions keep coming from intervals.icu, so you only need to do this once.</Small>
           ) : (
             <Small>intervals.icu can’t share sessions it got from Strava, so older years can be missing here. To add them, get your archive from Strava (once):{'\n'}1. On strava.com (in a browser, not the app): Settings → My Account → Download or Delete Your Account → Get Started → Request Your Archive.{'\n'}2. Strava emails you a link, usually within a few hours. Download the zip on your phone.{'\n'}3. Tap Add Strava history below and choose the zip (or activities.csv from inside it).</Small>
           )}
@@ -146,6 +148,16 @@ export default function Totals() {
           {smsg && <Text style={{ color: smsg.bad ? C.low : C.go, marginTop: 8, fontWeight: '600' }}>{smsg.text}</Text>}
         </Card>
       </>)}
+
+      <H2>Current fitness</H2>
+      <Card>
+        <Small>Training from this date on counts as your current fitness: race predictions, paces and the coach use it. Everything older still counts in your totals, and the coach sees it as proof of the distances you can do. Leave it empty to use the last 12 months.</Small>
+        <Row style={{ marginTop: 10, alignItems: 'flex-end' }}>
+          <Field label="Current fitness from (yyyy-mm-dd)" value={pf} onChangeText={setPf} placeholder="2026-04-01" style={{ minWidth: 0, flex: 1 }} />
+          <Button title="Save" disabled={!!pf && !/^\d{4}-\d{2}-\d{2}$/.test(pf)} onPress={() => setPaceFrom(pf.trim())} />
+        </Row>
+        {data.paceFrom ? <Small style={{ marginTop: 6 }}>Using training from {data.paceFrom}.</Small> : null}
+      </Card>
     </ScrollView>
   );
 }

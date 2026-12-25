@@ -312,7 +312,7 @@ function weekLines(metrics, workouts, plan, food, now, race) {
 
 // Long-term volume per year (intervals.icu plus Strava history, each session once) and best whole sessions, so the
 // coach knows the athlete's background, not only the last 8 weeks.
-function historyLines(totals, strava, today) {
+function historyLines(totals, strava, today, paceFrom) {
   const years = withStrava(totals?.years || {}, strava?.rows || []);
   const ys = Object.keys(years).sort().reverse();
   if (!ys.length) return [];
@@ -327,21 +327,21 @@ function historyLines(totals, strava, today) {
     return xs.length ? `${n} ${xs.map(r => `${kmText(FROM_CODE[c], r[2])} (${r[0]})`).join(', ')}` : null;
   }).filter(Boolean);
   if (LONG.length) out.push('Longest sessions in their history (proof of the distances they can cover, not current pace): ' + LONG.join('; '));
-  const yearAgo = key(addDays(parse(today), -365));
+  const yearAgo = paceFrom || key(addDays(parse(today), -365)), since = paceFrom ? `since ${paceFrom}` : 'in the last 12 months';
   const sb = [['run', 'run'], ['swim', 'pool swim'], ['ow', 'open-water swim']].map(([k, n]) => {
     const pts = stravaBests(rows, k, yearAgo).filter(p => ['5 km', '10 km', 'Half marathon', '400 m', '750 m', '1500 m', '1.9 km'].includes(p.label));
     return pts.length ? `${n} ${pts.map(p => `${p.label} ${fmtDur(p.secs)} (${p.by.date})`).join(', ')}` : null;
   }).filter(Boolean);
-  if (sb.length) out.push('Best whole sessions in the last 12 months (average pace over a session at least that long): ' + sb.join('; '));
-  out.push('For current paces use their recent race results, the last 12 months and recent training, not older bests.');
+  if (sb.length) out.push(`Best whole sessions ${since} (average pace over a session at least that long): ` + sb.join('; '));
+  out.push(paceFrom ? `The athlete says only training from ${paceFrom} on reflects their current fitness: set paces, zones and predictions from that, and treat anything older as history (proof of distance done), not current ability.` : 'For current paces use their recent race results, the last 12 months and recent training, not older bests.');
   return out;
 }
 
-export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {}, niggles = {}, moves = [], glucose = [], bests = null, totals = null, strava = null } = {}) {
+export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {}, niggles = {}, moves = [], glucose = [], bests = null, totals = null, strava = null, paceFrom = null } = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...historyLines(totals, strava, key(now)), ...garminLines(metrics, Array.from({ length: 7 }, (_, i) => key(addDays(now, i - 6)))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...historyLines(totals, strava, key(now), paceFrom), ...garminLines(metrics, Array.from({ length: 7 }, (_, i) => key(addDays(now, i - 6)))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));
