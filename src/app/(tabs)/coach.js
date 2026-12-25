@@ -66,7 +66,7 @@ export default function Coach() {
   };
   const copyData = async () => {
     const t = coachExport(metrics, workouts, plan, 56, data.food, data.feel, data.race, { reviews: data.coachReviews, laps: data.laps, niggles: data.niggles, moves: data.moves, glucose: data.glucose, bests: data.bests, totals: data.totals, strava: data.strava, paceFrom: data.paceFrom });
-    try { await copy(t); setShown(null); setMsg({ at: 'copy', ok: true, text: 'Copied your last 8 weeks. Open Pulse Coach and tap Paste in the “Your training data” box: on the Coach tab before building a plan, or on Check-in to update one.' }); }
+    try { await copy(t); setShown(null); setMsg({ at: 'copy', ok: true, text: `Copied${data.paceFrom ? ` your training since ${data.paceFrom} (the last 8 weeks in full detail)` : ' your last 8 weeks'}. Open Pulse Coach and tap Paste in the “Your training data” box: on the Coach tab before building a plan, or on Check-in to update one.` }); }
     catch { setShown(t); setMsg({ at: 'copy', ok: false, text: 'Copying isn’t allowed here. Select the text below and copy it yourself.' }); }
   };
 
@@ -82,7 +82,7 @@ export default function Coach() {
 
       <H2>1. Send your training to the coach</H2>
       <Card>
-        <Small>Do this before building a plan, and again at each check-in. Copies your last 8 weeks: a summary (fitness, weekly hours per sport, paces, best lifts), daily readiness, HRV, resting HR, sleep, energy, weight and steps, food logged, and every session with sets and load.</Small>
+        <Small>Do this before building a plan, and again at each check-in. Copies your training since your current-fitness date (set on Distance and time): every session and week, with the last 8 weeks in full detail, plus your history since 2016. That includes a summary (fitness, weekly hours per sport, paces, best lifts), daily readiness, HRV, resting HR, sleep, energy, weight and steps, food logged, and every session with sets and load.</Small>
         <View style={{ backgroundColor: C.bg, borderRadius: 14, padding: 12, marginTop: 12 }}>
           <Text style={{ fontWeight: '700', color: empty ? C.low : C.go }}>
             {empty ? 'No training data in Pulse yet' : `In Pulse now: ${days} days of recovery data, ${sessions} sessions (last 8 weeks)`}
