@@ -69,7 +69,7 @@ export default function Totals() {
   // Strava archive: pick activities.csv or the zip Strava emailed.
   const pick = () => {
     const input = document.createElement('input');
-    input.type = 'file'; input.accept = '.csv,.zip,text/csv,application/zip';
+    input.type = 'file'; input.accept = '.csv,.zip,.json,text/csv,application/zip,application/json';
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return;
@@ -79,7 +79,7 @@ export default function Totals() {
         saveStrava(r);
         // older saved totals don't list which sessions intervals.icu counted: read them again so nothing counts twice
         if (creds && Object.values(t?.years || {}).some(y => !y.seen)) await run('all');
-        setSmsg({ text: `Added your Strava history: ${r.length.toLocaleString()} swims, rides and runs from ${r[0][0].slice(0, 4)} to ${r[r.length - 1][0].slice(0, 4)}. Sessions intervals.icu already had are only counted once.` });
+        setSmsg({ text: `Added your Strava history: ${r.length.toLocaleString()} sessions from ${r[0][0].slice(0, 4)} to ${r[r.length - 1][0].slice(0, 4)}. Sessions intervals.icu already had are only counted once.` });
       } catch (e) { setSmsg({ bad: true, text: e?.message || 'Couldn’t read that file.' }); }
     };
     input.click();

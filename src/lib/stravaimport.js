@@ -88,9 +88,23 @@ async function readZipEntry(file, want) {
   throw new Error('No activities.csv in that zip. Make sure it’s the archive Strava emailed you.');
 }
 
+// A Pulse sessions file ({"rows": [[date, S/B/R/O/K, km, secs, elev, indoor, name], ...]}), e.g. made from Strava in a chat.
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export function pulseRows(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error('Couldn’t read that file.'); }
+  const n = v => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : null);
+  const rows = (Array.isArray(j?.rows) ? j.rows : []).filter(r => Array.isArray(r) && DATE_RE.test(r[0]) && FROM_CODE[r[1]] && n(r[2]) && n(r[3]))
+    .map(r => [r[0], r[1], n(r[2]), Math.round(n(r[3])), Math.round(n(r[4]) || 0), r[5] ? 1 : 0, String(r[6] || '').slice(0, 60)]);
+  if (!rows.length) throw new Error('No sessions found in that file.');
+  return rows.sort((a, b) => a[0].localeCompare(b[0]));
+}
+
 export async function readStravaFile(file) {
   const zip = /\.zip$/i.test(file.name) || file.type === 'application/zip';
-  return stravaRows(zip ? await readZipEntry(file, 'activities.csv') : await file.text());
+  if (zip) return stravaRows(await readZipEntry(file, 'activities.csv'));
+  const text = await file.text();
+  return /^\s*\{/.test(text) ? pulseRows(text) : stravaRows(text);
 }
 
 // --- add Strava rows into the yearly totals, skipping sessions intervals.icu already counted ---
