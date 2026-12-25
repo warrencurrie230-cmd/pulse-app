@@ -7,24 +7,26 @@ import { DISCIPLINES, allTime, avgPace, hours, kmText } from '../lib/totals';
 import { readStravaFile, withStrava } from '../lib/stravaimport';
 import { Button, C, Card, H2, Row, Small } from '../components/ui';
 
-const COL = { Swim: '#338ced', Bike: C.mid, Run: C.coral };
-const NAME = { Swim: 'Swim', Bike: 'Bike', Run: 'Run' };
+const COL = { Swim: '#338ced', Bike: C.mid, Run: C.coral, Row: '#2f9e8f', Paddle: '#d9a13b' };
+const NAME = { Swim: 'Swim', Bike: 'Bike', Run: 'Run', Row: 'Rowing', Paddle: 'Kayak and paddling' };
+const INDOOR = { Bike: 'trainer rides', Run: 'treadmill runs', Row: 'indoor rows', Paddle: 'indoor sessions' };
+const SPEED = sp => sp === 'Bike' || sp === 'Paddle';
 
 function Stat({ v, label }) {
   return <View style={{ minWidth: '45%', flex: 1, marginTop: 8 }}><Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }}>{v}</Text><Small style={{ fontSize: 12 }}>{label}</Small></View>;
 }
 
 function SportCard({ sp, o, title }) {
-  if (!o.n) return null;
+  if (!o?.n) return null;
   return (
     <Card style={{ borderLeftWidth: 5, borderLeftColor: COL[sp], marginTop: 10 }}>
       <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '800', fontSize: 17, color: C.ink }}>{NAME[sp]}</Text><Small>{title}</Small></Row>
       <Row style={{ flexWrap: 'wrap' }}>
         <Stat v={kmText(sp, o.km)} label="distance" />
         <Stat v={hours(o.secs)} label="moving time" />
-        <Stat v={avgPace(sp, o.km, o.secs)} label={sp === 'Bike' ? 'average speed' : 'average pace'} />
+        <Stat v={avgPace(sp, o.km, o.secs)} label={SPEED(sp) ? 'average speed' : 'average pace'} />
         <Stat v={o.n.toLocaleString()} label="sessions" />
-        {sp !== 'Swim' && o.elev > 0 && <Stat v={`${Math.round(o.elev).toLocaleString()} m`} label="climbing" />}
+        {(sp === 'Bike' || sp === 'Run') && o.elev > 0 && <Stat v={`${Math.round(o.elev).toLocaleString()} m`} label="climbing" />}
         <Stat v={kmText(sp, o.longest)} label="longest" />
       </Row>
       {sp === 'Swim' && o.owN > 0 && (
@@ -39,7 +41,7 @@ function SportCard({ sp, o, title }) {
       )}
       {o.inN > 0 && sp !== 'Swim' && (
         <Small style={{ marginTop: 8 }}>
-          {sp === 'Bike' ? 'Outdoor only' : 'Outdoor only'}: {kmText(sp, o.km - o.inKm)} · {avgPace(sp, o.km - o.inKm, o.secs - o.inSecs)}. Indoor ({o.inN} {sp === 'Bike' ? 'trainer rides' : 'treadmill runs'}): {kmText(sp, o.inKm)} · {avgPace(sp, o.inKm, o.inSecs)}.
+          {sp === 'Row' ? 'On the water' : 'Outdoor only'}: {kmText(sp, o.km - o.inKm)} · {avgPace(sp, o.km - o.inKm, o.secs - o.inSecs)}. Indoor ({o.inN} {INDOOR[sp]}): {kmText(sp, o.inKm)} · {avgPace(sp, o.inKm, o.inSecs)}.
         </Small>
       )}
     </Card>
@@ -56,7 +58,7 @@ export default function Totals() {
   const run = async force => { setErr(null); setBusy('Starting…'); const r = await loadTotals(force, y => setBusy(`Reading ${y}…`)); setBusy(null); if (!r.ok) setErr(r.error); };
   // On open: the first time reads your whole history, later just this year and last.
   // totals saved before pool and open water were split are read again once
-  useEffect(() => { if (creds) loadTotals(Object.values(data.totals?.years || {}).some(y => y.sports?.Swim?.n && y.sports.Swim.owN == null) ? 'all' : false, y => setBusy(`Reading ${y}…`)).then(r => { setBusy(null); if (!r.ok) setErr(r.error); }); }, [creds]); // eslint-disable-line react-hooks/exhaustive-deps -- on open, once logged in
+  useEffect(() => { if (creds) loadTotals(Object.values(data.totals?.years || {}).some(y => (y.sports?.Swim?.n && y.sports.Swim.owN == null) || !y.sports?.Row) ? 'all' : false, y => setBusy(`Reading ${y}…`)).then(r => { setBusy(null); if (!r.ok) setErr(r.error); }); }, [creds]); // eslint-disable-line react-hooks/exhaustive-deps -- on open, once logged in
 
   const rows = data.strava?.rows;
   const ys = withStrava(t?.years, rows);
@@ -99,16 +101,16 @@ export default function Totals() {
           ))}
         </ScrollView>
         {DISCIPLINES.map(sp => <SportCard key={sp} sp={sp} o={shown.sports[sp]} title={year === 'all' ? `since ${first}` : year === String(new Date().getFullYear()) ? `${year} so far` : year} />)}
-        {DISCIPLINES.every(sp => !shown.sports[sp].n) && <Small style={{ marginTop: 10 }}>No swims, rides or runs that year.</Small>}
+        {DISCIPLINES.every(sp => !shown.sports[sp]?.n) && <Small style={{ marginTop: 10 }}>No swims, rides, runs or rowing that year.</Small>}
 
         <H2>Year by year</H2>
-        {DISCIPLINES.filter(sp => all.sports[sp].n).map(sp => (
+        {DISCIPLINES.filter(sp => all.sports[sp]?.n).map(sp => (
           <Card key={sp} style={{ marginTop: 8 }}>
             <Text style={{ fontWeight: '800', color: COL[sp], marginBottom: 4 }}>{NAME[sp]}</Text>
             <Row style={{ flexWrap: 'nowrap', paddingVertical: 4 }}>
-              {['Year', 'Distance', 'Time', sp === 'Bike' ? 'Speed' : 'Pace'].map((h, i) => <Text key={h} style={{ flex: i === 0 ? 0.7 : 1, color: C.mute, fontSize: 12, fontWeight: '600' }}>{h}</Text>)}
+              {['Year', 'Distance', 'Time', SPEED(sp) ? 'Speed' : 'Pace'].map((h, i) => <Text key={h} style={{ flex: i === 0 ? 0.7 : 1, color: C.mute, fontSize: 12, fontWeight: '600' }}>{h}</Text>)}
             </Row>
-            {years.filter(y => ys[y].sports[sp].n).map(y => { const o = ys[y].sports[sp]; return (
+            {years.filter(y => ys[y].sports[sp]?.n).map(y => { const o = ys[y].sports[sp]; return (
               <View key={y} style={{ borderTopWidth: 1, borderTopColor: C.line }}>
               <Row style={{ flexWrap: 'nowrap', paddingVertical: 5 }}>
                 <Text style={{ flex: 0.7, color: C.ink, fontWeight: '700' }}>{y}</Text>

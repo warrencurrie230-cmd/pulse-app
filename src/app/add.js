@@ -11,7 +11,7 @@ import { distText } from '../lib/distance';
 import { Button, C, Card, Field, H2, Small } from '../components/ui';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const SPORTS = { R: 'Run', B: 'Ride', S: 'Swim' };
+const SPORTS = { R: 'Run', B: 'Ride', S: 'Swim', O: 'Rowing', K: 'Paddle' };
 // Read the link's contents and keep only well-formed entries.
 function readPayload(d) {
   try {
@@ -42,7 +42,7 @@ export default function AddSessions() {
     </ScrollView>
   );
   const have = (data.strava?.rows || []);
-  const isNew = r => !have.some(h => h[0] === r[0] && h[1] === r[1] && Math.abs(h[2] - r[2]) < 0.05);
+  const isNew = r => !have.some(h => h[0] === r[0] && h[1] === r[1] && Math.abs(h[2] - r[2]) < 0.01 && Math.abs((h[3] || 0) - r[3]) <= 60);
   const add = () => setDone(addImported(p));
 
   return (

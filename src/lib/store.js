@@ -227,8 +227,9 @@ export function DataProvider({ children }) {
       addImported: p => {
         const out = { rows: 0, results: 0 };
         update(d => {
-          const rows = [...(d.strava?.rows || [])], results = [...(d.results || [])];
-          for (const r of p.rows) if (!rows.some(h => h[0] === r[0] && h[1] === r[1] && Math.abs(h[2] - r[2]) < 0.05)) { rows.push(r); out.rows++; }
+          const had = d.strava?.rows || [], rows = [...had], results = [...(d.results || [])];
+          // skip only sessions Pulse already had (two in one link can be separate efforts, like heats)
+          for (const r of p.rows) if (!had.some(h => sameRow(h, r))) { rows.push(r); out.rows++; }
           for (const r of p.results) if (!results.some(x => x.id === r.id)) { results.push(r); out.results++; }
           rows.sort((a, b) => a[0].localeCompare(b[0])); results.sort((a, b) => b.date.localeCompare(a.date));
           return { strava: { rows, at: d.strava?.at || Date.now() }, results };
@@ -426,6 +427,8 @@ export function DataProvider({ children }) {
   return createElement(Ctx.Provider, { value }, children);
 }
 
+// The same saved session: same day and sport, distance within 10 m, and (where both have it) time within a minute.
+const sameRow = (h, r) => h[0] === r[0] && h[1] === r[1] && Math.abs(h[2] - r[2]) < 0.01 && (!h[3] || !r[3] || Math.abs(h[3] - r[3]) <= 60);
 function mergeActivities(old, fresh) {
   const ids = new Set(fresh.map(a => a.id));
   return [...old.filter(a => !ids.has(a.id)), ...fresh];

@@ -2,7 +2,7 @@
 // Download or Delete Your Account → Request your archive). Pulse reads activities.csv from it (or from the
 // zip itself) and keeps one short row per swim, ride and run, to fill your totals back to your first session.
 // intervals.icu can't share activities it got from Strava, so without this those years are missing.
-import { discipline, isOpen } from './totals';
+import { CODE, FROM_CODE, discipline, isOpen, noSports } from './totals';
 
 // --- CSV (quoted fields can hold commas and line breaks) ---
 export function parseCsv(text) {
@@ -57,9 +57,9 @@ export function stravaRows(text) {
     if (sp === 'Swim' && iDistM < 0 && km > 20) km /= 1000; // a swim distance given in metres
     const secs = Math.round(num(r[iMove]) || num(r[iElapsed]));
     if (!km && !secs) continue;
-    out.push([date, sp[0], Math.round(km * 1000) / 1000, secs, Math.round(num(r[iElev])), /virtual|indoor/i.test(r[iType]) ? 1 : 0, String(iName >= 0 ? r[iName] : '').slice(0, 60)]);
+    out.push([date, CODE[sp], Math.round(km * 1000) / 1000, secs, Math.round(num(r[iElev])), /virtual|indoor/i.test(r[iType]) ? 1 : 0, String(iName >= 0 ? r[iName] : '').slice(0, 60)]);
   }
-  if (!out.length) throw new Error('No swims, rides or runs found in that file.');
+  if (!out.length) throw new Error('No swims, rides, runs or rowing found in that file.');
   return out.sort((a, b) => a[0].localeCompare(b[0]));
 }
 
@@ -94,15 +94,13 @@ export async function readStravaFile(file) {
 }
 
 // --- add Strava rows into the yearly totals, skipping sessions intervals.icu already counted ---
-const blank = () => ({ n: 0, km: 0, secs: 0, elev: 0, inN: 0, inKm: 0, inSecs: 0, longest: 0, owN: 0, owKm: 0, owSecs: 0, owLongest: 0 });
 const noSteps = () => ({ total: 0, days: 0, best: 0, bestDate: null, over10k: 0 });
-const SP = { S: 'Swim', B: 'Bike', R: 'Run' };
 const dayNo = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
 
 export function withStrava(years, rows) {
   if (!rows?.length) return years || {};
   const out = {};
-  for (const [y, v] of Object.entries(years || {})) out[y] = { ...v, sports: Object.fromEntries(Object.entries(v.sports).map(([k, o]) => [k, { ...o }])), fromStrava: 0, dupes: 0 };
+  for (const [y, v] of Object.entries(years || {})) out[y] = { ...v, sports: { ...noSports(), ...Object.fromEntries(Object.entries(v.sports).map(([k, o]) => [k, { ...o }])) }, fromStrava: 0, dupes: 0 };
   // sessions intervals.icu has: "date|Sport|km"
   const seen = {};
   for (const v of Object.values(years || {})) for (const s of v.seen || []) {
@@ -110,9 +108,9 @@ export function withStrava(years, rows) {
     (seen[sp] ||= []).push([dayNo(d), +km]);
   }
   for (const [d, s, km, secs, elev, indoor, name] of rows) {
-    const sp = SP[s], dn = dayNo(d), y = d.slice(0, 4);
+    const sp = FROM_CODE[s], dn = dayNo(d), y = d.slice(0, 4);
     if ((seen[sp] || []).some(([x, k]) => Math.abs(x - dn) <= 1 && Math.abs(k - km) <= Math.max(0.05, km * 0.05))) { if (out[y]) out[y].dupes++; continue; }
-    const yr = (out[y] ||= { sports: { Swim: blank(), Bike: blank(), Run: blank() }, hidden: 0, steps: noSteps(), fromStrava: 0, dupes: 0 });
+    const yr = (out[y] ||= { sports: noSports(), hidden: 0, steps: noSteps(), fromStrava: 0, dupes: 0 });
     const o = yr.sports[sp];
     o.n++; o.km += km; o.secs += secs; o.elev += elev; o.longest = Math.max(o.longest, km);
     if (indoor) { o.inN++; o.inKm += km; o.inSecs += secs; }
