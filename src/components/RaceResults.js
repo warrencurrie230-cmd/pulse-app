@@ -22,7 +22,7 @@ export function readTime(t) {
   return null;
 }
 const num = v => { const x = String(v ?? '').replace(',', '.').trim(); return x === '' || isNaN(+x) ? null : +x; };
-const blank = { sport: 'Bike', name: '', date: '', km: '', time: '', elev: '', watts: '', np: '', hr: '', maxHr: '', cad: '', place: '', of: '', agPlace: '', effort: null, temp: '', wind: null, course: null, water: null, wetsuit: false, carbs: '', fluid: '', notes: '', triType: '5150', splits: {} };
+const blank = { sport: 'Bike', name: '', date: '', km: '', time: '', elev: '', watts: '', np: '', hr: '', maxHr: '', cad: '', place: '', of: '', agPlace: '', effort: null, temp: '', wind: null, course: null, water: null, wetsuit: false, carbs: '', fluid: '', notes: '', triType: '5150', splits: {}, pace: true };
 const str = v => (v == null ? '' : String(v));
 const SPORT_OF = { Bike: 'Bike', Run: 'Run', Swim: 'Swim' };
 
@@ -98,7 +98,7 @@ export function RaceResults({ results, onSave, onDelete, workouts = [] }) {
       elev: num(f.elev), watts: bike ? num(f.watts) : null, np: bike ? num(f.np) : null, hr, maxHr, cad: cad ? c : null,
       place, of, agPlace: num(f.agPlace), effort: f.effort, temp: num(f.temp), wind: f.wind, course: f.sport === 'Swim' ? null : f.course,
       water: f.sport === 'Swim' || tri ? f.water : null, wetsuit: (f.sport === 'Swim' || tri) && f.water !== 'Pool' ? !!f.wetsuit : false,
-      carbs: num(f.carbs), fluid: num(f.fluid), notes: f.notes.trim() || null,
+      carbs: num(f.carbs), fluid: num(f.fluid), notes: f.notes.trim() || null, pace: f.pace !== false,
       ...(tri ? { triType: f.triType, splits } : {}),
     });
     setF(null); setErr(null); setMore(false);
@@ -183,6 +183,7 @@ export function RaceResults({ results, onSave, onDelete, workouts = [] }) {
             <Choice label="How hard did you race? (5 steady – 10 all-out)" options={[5, 6, 7, 8, 9, 10]} value={f.effort} onChange={v => set({ effort: v })} />
             <Field label="Temperature (°C)" value={f.temp} onChangeText={v => set({ temp: v })} keyboardType="decimal-pad" placeholder="optional" style={{ minWidth: 0 }} />
             <Choice label="Wind" options={['Calm', 'Breezy', 'Windy']} value={f.wind} onChange={v => set({ wind: v })} />
+            <Choice label="Use for predictions and paces" options={['Yes, current fitness', 'No, history only']} value={f.pace === false ? 'No, history only' : 'Yes, current fitness'} onChange={v => set({ pace: v.startsWith('Yes') })} />
             {f.sport !== 'Swim' && <Choice label="Course" options={['Flat', 'Rolling', 'Hilly']} value={f.course} onChange={v => set({ course: v })} />}
             {(f.sport === 'Swim' || tri) && <Choice label="Swim in" options={['Pool', 'Sea', 'Lake or dam']} value={f.water} onChange={v => set({ water: v })} />}
             {(f.sport === 'Swim' || tri) && f.water && f.water !== 'Pool' && <Choice label="Wetsuit" options={['Yes', 'No']} value={f.wetsuit ? 'Yes' : 'No'} onChange={v => set({ wetsuit: v === 'Yes' })} />}

@@ -230,7 +230,10 @@ export function DataProvider({ children }) {
           const had = d.strava?.rows || [], rows = [...had], results = [...(d.results || [])];
           // skip only sessions Pulse already had (two in one link can be separate efforts, like heats)
           for (const r of p.rows) if (!had.some(h => sameRow(h, r))) { rows.push(r); out.rows++; }
-          for (const r of p.results) if (!results.some(x => x.id === r.id)) { results.push(r); out.results++; }
+          for (const r of p.results) {
+            const i = results.findIndex(x => x.id === r.id);
+            if (i < 0) { results.push(r); out.results++; } else if (r.pace === false) results[i] = { ...results[i], pace: false };
+          }
           rows.sort((a, b) => a[0].localeCompare(b[0])); results.sort((a, b) => b.date.localeCompare(a.date));
           return { strava: { rows, at: d.strava?.at || Date.now() }, results };
         });

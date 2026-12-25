@@ -8,7 +8,7 @@ import { seasonLines } from './season';
 import { transitionLines } from './transitions';
 import { glucoseLines } from './glucose';
 import { bestLines, fmtDur, stravaBests } from './bests';
-import { DISCIPLINES, allTime, kmText } from './totals';
+import { DISCIPLINES, FROM_CODE, allTime, kmText } from './totals';
 import { withStrava } from './stravaimport';
 import { garminLines } from './garmin';
 import { loadByDay, readiness } from './coach';
@@ -322,11 +322,18 @@ function historyLines(totals, strava, today) {
   for (const y of ys.slice(0, 5)) out.push(line(y === today.slice(0, 4) ? `${y} so far` : y, years[y].sports));
   out.push(line(`All time since ${ys[ys.length - 1]}`, allTime(years).sports));
   const rows = strava?.rows || [];
+  const LONG = [['S', 'swim'], ['B', 'ride'], ['R', 'run'], ['O', 'row'], ['K', 'paddle']].map(([c, n]) => {
+    const xs = rows.filter(r => r[1] === c).sort((a, b) => b[2] - a[2]).slice(0, 3);
+    return xs.length ? `${n} ${xs.map(r => `${kmText(FROM_CODE[c], r[2])} (${r[0]})`).join(', ')}` : null;
+  }).filter(Boolean);
+  if (LONG.length) out.push('Longest sessions in their history (proof of the distances they can cover, not current pace): ' + LONG.join('; '));
+  const yearAgo = key(addDays(parse(today), -365));
   const sb = [['run', 'run'], ['swim', 'pool swim'], ['ow', 'open-water swim']].map(([k, n]) => {
-    const pts = stravaBests(rows, k).filter(p => ['5 km', '10 km', 'Half marathon', '400 m', '750 m', '1500 m', '1.9 km'].includes(p.label));
+    const pts = stravaBests(rows, k, yearAgo).filter(p => ['5 km', '10 km', 'Half marathon', '400 m', '750 m', '1500 m', '1.9 km'].includes(p.label));
     return pts.length ? `${n} ${pts.map(p => `${p.label} ${fmtDur(p.secs)} (${p.by.date})`).join(', ')}` : null;
   }).filter(Boolean);
-  if (sb.length) out.push('Best whole sessions in their Strava history (average pace over a session at least that long): ' + sb.join('; '));
+  if (sb.length) out.push('Best whole sessions in the last 12 months (average pace over a session at least that long): ' + sb.join('; '));
+  out.push('For current paces use their recent race results, the last 12 months and recent training, not older bests.');
   return out;
 }
 

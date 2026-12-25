@@ -132,7 +132,7 @@ const holdable = h => Math.max(0.6, Math.min(0.95, 0.95 - 0.075 * (h - 1)));
 // Your best real result near this distance (within about a quarter either way), scaled to the exact
 // distance and, for rides with power, to your FTP now. Null when there isn't one.
 export function resultAt(sport, km, asOf = key(new Date())) {
-  const near = (CTX.results || []).filter(r => r.sport === sport && r.date <= asOf && r.km && r.min && r.km >= km * 0.75 && r.km <= km * 1.33);
+  const near = (CTX.results || []).filter(r => r.pace !== false && r.sport === sport && r.date <= asOf && r.km && r.min && r.km >= km * 0.75 && r.km <= km * 1.33);
   if (!near.length) return null;
   near.sort((a, b) => Math.abs(Math.log(a.km / km)) - Math.abs(Math.log(b.km / km)) || b.date.localeCompare(a.date));
   const r = near[0], e = FROM[sport][2];
@@ -289,6 +289,7 @@ export function resultText(r) {
   if (cond.length) p.push('conditions ' + cond.join(', '));
   if (r.carbs || r.fluid) p.push('fuelling ' + [r.carbs && `${r.carbs} g carbs/h`, r.fluid && `${r.fluid} ml fluid/h`].filter(Boolean).join(', '));
   if (r.notes) p.push(`notes: "${r.notes}"`);
+  if (r.pace === false) p.push('HISTORY ONLY: shows they can cover this distance; not their current pace, so do not set paces or predictions from it');
   return p.join('; ');
 }
 export const resultLines = () => ((CTX.results || []).length ? ['RACE RESULTS (entered by the athlete):', ...CTX.results.map(r => '- ' + resultText(r))] : []);

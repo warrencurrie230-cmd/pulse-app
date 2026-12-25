@@ -100,7 +100,7 @@ export function pulseRows(text) {
   rows.sort((a, b) => a[0].localeCompare(b[0]));
   // races in the file go into Race results
   rows.results = (Array.isArray(j.results) ? j.results : []).filter(r => r && DATE_RE.test(r.date) && ['Run', 'Bike', 'Swim'].includes(r.sport) && n(r.km) && n(r.min) && typeof r.name === 'string')
-    .map(r => ({ id: String(r.id || r.date + r.name).slice(0, 60), sport: r.sport, name: r.name.slice(0, 80), date: r.date, km: n(r.km), min: n(r.min), elev: n(r.elev), hr: n(r.hr), maxHr: null, watts: null, np: null, cad: null, place: null, of: null, agPlace: null, effort: null, temp: null, wind: null, course: ['Flat', 'Rolling', 'Hilly'].includes(r.course) ? r.course : null, water: null, wetsuit: false, carbs: null, fluid: null, notes: typeof r.notes === 'string' ? r.notes.slice(0, 200) : null }));
+    .map(r => ({ id: String(r.id || r.date + r.name).slice(0, 60), sport: r.sport, name: r.name.slice(0, 80), date: r.date, km: n(r.km), min: n(r.min), elev: n(r.elev), hr: n(r.hr), maxHr: null, watts: null, np: null, cad: null, place: null, of: null, agPlace: null, effort: null, temp: null, wind: null, course: ['Flat', 'Rolling', 'Hilly'].includes(r.course) ? r.course : null, water: null, wetsuit: false, carbs: null, fluid: null, notes: typeof r.notes === 'string' ? r.notes.slice(0, 200) : null, pace: r.pace !== false }));
   return rows;
 }
 
