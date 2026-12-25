@@ -10,6 +10,7 @@ import { COACH_URL, checkinDue, coachExport, sessionFor, todaysNutrition } from 
 import { copy } from '../../lib/clipboard';
 import { addDays, key, today } from '../../lib/dates';
 import { Bar, Button, C, Card, H2, Row, Screen, Small } from '../../components/ui';
+import { waterMl } from '../../lib/nutrition';
 import { Icon, Ring } from '../../components/graphics';
 import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 import { TodayWeather } from '../../components/Weather';
@@ -97,11 +98,11 @@ export default function Today() {
   // On a less-than-great day, show the coach's own rules for adjusting.
   const rules = sess.coach && sess.t && r && r.lvl !== 'go' ? data.coachPlan.rules : [];
   const food = sess.coach ? todaysNutrition(data.coachPlan, k) : null;
-  // Goals come from your coach's plan when you have one. A glass is 250 ml.
-  const waterGoal = food?.water ? Math.round(food.water * 4) : 8;
+  // Goals come from your coach's plan when you have one (in litres), otherwise 2 litres.
+  const waterGoal = Math.round((food?.water || 2) * 1000);
   // Calories come from the Food tab when you've logged food today.
   const eaten = (data.food[k] || []).reduce((a, e) => a + (+e.kcal || 0), 0);
-  const habits = [['Water', m.water || 0, waterGoal, 'glasses'], ['Steps', m.steps || 0, data.settings?.stepGoal || 10000, ''], ['Calories', Math.round(eaten || m.kcal || 0), food?.kcal || 2400, 'kcal']];
+  const habits = [['Water', waterMl(m), waterGoal, 'ml'], ['Steps', m.steps || 0, data.settings?.stepGoal || 10000, ''], ['Calories', Math.round(eaten || m.kcal || 0), food?.kcal || 2400, 'kcal']];
 
   return (
     <Screen title="Today" right={
@@ -188,7 +189,7 @@ export default function Today() {
             <Bar value={v} goal={g} />
           </Pressable>
         ))}
-        <Row><Button kind="dark" title="+1 glass of water" onPress={() => addWater(k)} /><Button kind="ghost" title="Update" onPress={() => router.push('/checkin')} /></Row>
+        <Row><Button kind="dark" title="+250 ml water" onPress={() => addWater(k, 250)} /><Button kind="dark" title="+500 ml" onPress={() => addWater(k, 500)} /><Button kind="ghost" title="Update" onPress={() => router.push('/checkin')} /></Row>
       </Card>
     </Screen>
   );

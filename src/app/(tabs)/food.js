@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useData } from '../../lib/store';
-import { SLOTS, SLOT_TIP, plannedMeals, readFood, targets, totals } from '../../lib/nutrition';
+import { SLOTS, SLOT_TIP, plannedMeals, readFood, targets, totals, waterMl } from '../../lib/nutrition';
 import { COACH_URL } from '../../lib/coachplan';
 import { paste } from '../../lib/clipboard';
 import { addDays, fmtDay, key, parse, today } from '../../lib/dates';
@@ -29,7 +29,7 @@ function Meter({ label, v, goal, unit }) {
     <View style={{ marginTop: 10 }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Text style={{ fontWeight: '600', color: C.ink }}>{label}</Text>
-        <Small style={over ? { color: C.mid } : null}>{v} / {goal} {unit}</Small>
+        <Small style={over ? { color: C.mid } : null}>{v.toLocaleString()} / {goal.toLocaleString()} {unit}</Small>
       </Row>
       <Bar value={v} goal={goal} />
     </View>
@@ -54,7 +54,7 @@ export default function Food() {
   const plan = data.coachPlan;
   const entries = data.food[day] || [];
   const tot = totals(entries), tg = targets(plan, day), planned = plannedMeals(plan, day);
-  const water = metrics[day]?.water || 0, waterGoal = Math.round(tg.water * 4);
+  const water = waterMl(metrics[day]), waterGoal = Math.round(tg.water * 1000);
   const ate = name => entries.some(e => e.name === name);
 
   const add = () => {
@@ -97,9 +97,11 @@ export default function Food() {
         <Meter label="Protein" v={tot.protein} goal={tg.protein} unit="g" />
         <Meter label="Carbs" v={tot.carbs} goal={tg.carbs} unit="g" />
         <Meter label="Fat" v={tot.fat} goal={tg.fat} unit="g" />
-        <Row style={{ marginTop: 14, justifyContent: 'space-between' }}>
-          <Small>Water {water} / {waterGoal} glasses</Small>
-          <Button kind="dark" title="+1 glass" onPress={() => addWater(day)} />
+        <Meter label="Water" v={water} goal={waterGoal} unit="ml" />
+        <Row style={{ marginTop: 10 }}>
+          <Button kind="dark" title="+250 ml" onPress={() => addWater(day, 250)} />
+          <Button kind="dark" title="+500 ml" onPress={() => addWater(day, 500)} />
+          <Button kind="ghost" title="−250 ml" disabled={!water} onPress={() => addWater(day, -250)} />
         </Row>
       </Card>
 

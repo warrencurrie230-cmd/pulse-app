@@ -17,6 +17,7 @@ import { garminEvents, planWithIds, readPlan, setRaceContext, sportOf } from './
 import { predictedFinish } from './raceplan';
 import { moveSession } from './calendar';
 import { setPerfContext } from './performance';
+import { waterMl } from './nutrition';
 import { setLinks } from './compliance';
 import { fetchBests } from './bests';
 import { kmFromPower } from './estimate';
@@ -335,10 +336,10 @@ export function DataProvider({ children }) {
       saveFeel: (id, f) => update(d => ({ feel: { ...(d.feel || {}), [id]: { ...f, t: Date.now() } } })),
       manualFor: d => data.manual[d] || {},
       saveCheckin: m => update(d => ({ manual: { ...d.manual, [m.date]: m } })),
-      addWater: dt => update(d => {
-        const cur = d.manual[dt] || { date: dt };
-        const base = cur.water ?? metrics[dt]?.water ?? 0;
-        return { manual: { ...d.manual, [dt]: { ...cur, date: dt, water: base + 1 } } };
+      addWater: (dt, ml = 250) => update(d => {
+        const { water, ...cur } = d.manual[dt] || { date: dt };
+        const base = waterMl(d.manual[dt]) || waterMl(metrics[dt]);
+        return { manual: { ...d.manual, [dt]: { ...cur, date: dt, waterMl: Math.max(0, Math.round(base + ml)) } } };
       }),
       saveWorkout: w => update(d => ({ workouts: [...d.workouts.filter(x => x.id !== w.id), w] })),
       deleteWorkout: id => update(d => ({ workouts: d.workouts.filter(x => x.id !== id) })),

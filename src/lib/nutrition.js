@@ -9,6 +9,9 @@ export const SLOT_TIP = {
   'Post-training': 'Your recovery snack or shake, within about an hour after.',
 };
 // Used when there's no coach plan yet. Change these to suit you.
+// Water drunk in ml (older days were logged in 250 ml glasses).
+export const waterMl = m => (m?.waterMl != null ? m.waterMl : m?.water ? m.water * 250 : 0);
+
 export const DEFAULT_TARGETS = { kcal: 2400, protein: 160, carbs: 250, fat: 75, water: 2 };
 
 export function totals(entries = []) {
