@@ -4,7 +4,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { C, Small } from './ui';
 import 'leaflet/dist/leaflet.css';
 
-const dot = (color, label) => `<div style="width:18px;height:18px;border-radius:9px;background:${color};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);color:#fff;font:700 9px/12px sans-serif;text-align:center">${label}</div>`;
+const dot = (color, label) => `<div style="box-sizing:border-box;width:18px;height:18px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);color:#fff;font:700 9px/12px sans-serif;text-align:center">${label}</div>`;
 
 export function RouteMap({ route, height = 280, segs = null, arrows = [], legend = null }) {
   const box = useRef(null);
@@ -60,7 +60,7 @@ export function RouteMap({ route, height = 280, segs = null, arrows = [], legend
         {createElement('div', { ref: box, style: { width: '100%', height: '100%' }, 'aria-label': 'Map of the session route' })}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-        <Small style={{ flex: 1 }}>{legend || 'Green dot: start (↺ when you finished there too) · dark dot: finish.'} Pinch to zoom, drag to move.</Small>
+        <Small style={{ flex: 1 }}>{legend ? legend + ' ' : ''}Green dot: start (↺ when you finished there too) · dark dot: finish. Pinch to zoom, drag to move.</Small>
         <Pressable onPress={() => setBig(b => !b)} accessibilityRole="button" hitSlop={8}>
           <Text style={{ color: C.coral, fontWeight: '700' }}>{big ? 'Smaller' : 'Bigger map'}</Text>
         </Pressable>
