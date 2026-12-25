@@ -18,13 +18,13 @@ function Note({ msg, at }) {
 export default function Coach() {
   const { data, metrics, workouts, importPlan, removePlan, creds, sync, runSync, sendToGarmin, saveCoachReview } = useData();
   const [garmin, setGarmin] = useState(null); // { busy } or { ok, text }
-  const doGarmin = async () => {
+  const doGarmin = async plan => {
     setGarmin({ busy: true });
-    const r = await sendToGarmin();
+    const r = await sendToGarmin(plan);
     if (!r.ok) return setGarmin({ ok: false, text: r.error });
     if (!r.sent) return setGarmin({ ok: true, text: 'No sessions in the next 7 days, so nothing to send.' });
     const missing = r.auto;
-    setGarmin({ ok: true, text: `Sent ${r.sent} session${r.sent > 1 ? 's' : ''} to your intervals.icu calendar. They reach Garmin Connect in a few minutes; then sync your watch.`
+    setGarmin({ ok: true, text: `Sent ${r.sent} session${r.sent > 1 ? 's' : ''} to your intervals.icu calendar.${r.removed?.length ? ` Removed ${r.removed.length} other planned workout${r.removed.length > 1 ? 's' : ''} on those days (${r.removed.map(x => `${x.name}, ${fmtDay(x.date)}`).join('; ')}).` : ''} They reach Garmin Connect in a few minutes; then sync your watch.`
       + (missing > 0 ? ` Pulse made simple guided steps for ${missing} run/bike/swim session${missing > 1 ? 's' : ''} the coach hadn’t written steps for. For the coach’s exact intervals, do a check-in in Pulse Coach, import the update and send again.` : '') });
   };
   // What Pulse has to send: recovery days and sessions in the last 8 weeks.
@@ -56,8 +56,10 @@ export default function Coach() {
       const p = importPlan(t);
       setText('');
       setMsg({ at: 'import', ok: true, text: p.version > 1
-        ? `Updated plan imported (version ${p.version}). Today and Train now show the changes${p.checkins?.length ? ', and your coach’s weekly analysis is in Progress → Weekly report' : ''}. Next: tap Send next 7 days to Garmin below so your watch has the new sessions.`
-        : `Imported “${p.name}”: ${new Set(p.days.map(d => d.date)).size} days and ${p.days.filter(d => d.type !== 'rest').length} sessions from ${fmtDay(p.start)}. It now drives Today and Train.` });
+        ? `Updated plan imported (version ${p.version}). Today and Train now show the changes${p.checkins?.length ? ', and your coach’s weekly analysis is in Progress → Weekly report' : ''}. ${creds ? ' Sending the next 7 days to intervals.icu and Garmin, and removing the old sessions…' : ' Connect intervals.icu to send it to your watch.'}`
+        : `Imported “${p.name}”: ${new Set(p.days.map(d => d.date)).size} days and ${p.days.filter(d => d.type !== 'rest').length} sessions from ${fmtDay(p.start)}. It now drives Today and Train.${creds ? ' Sending the next 7 days to intervals.icu and Garmin…' : ''}` });
+      // An imported plan replaces what's on intervals.icu and Garmin straight away.
+      if (creds) doGarmin(p);
     } catch (e) { setMsg({ at: 'import', ok: false, text: e.message }); }
   };
   const pasteAndImport = async () => {
@@ -131,8 +133,8 @@ export default function Coach() {
             {plan.review ? <Small style={{ marginTop: 10 }}>Check-ins: {plan.review}</Small> : null}
             <View style={{ marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.line }}>
               <Text style={{ fontWeight: '700', color: C.ink }}>Send to your Garmin</Text>
-              <Small style={{ marginTop: 4 }}>Puts the next 7 days of sessions on your intervals.icu calendar, which passes them to Garmin Connect and your watch. Sending again replaces what Pulse sent before, so do it after each plan update.</Small>
-              <Button title={garmin?.busy ? 'Sending…' : 'Send next 7 days to Garmin'} disabled={!!garmin?.busy} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={doGarmin} />
+              <Small style={{ marginTop: 4 }}>Puts the next 7 days of sessions on your intervals.icu calendar, which passes them to Garmin Connect and your watch. Each send (and each plan you import, automatically) replaces what Pulse sent before and removes any other planned workouts on those 7 days, so your watch only has your current plan. Races and notes on your calendar stay.</Small>
+              <Button title={garmin?.busy ? 'Sending…' : 'Send next 7 days to Garmin'} disabled={!!garmin?.busy} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => doGarmin()} />
               {garmin?.text ? <Text style={{ color: garmin.ok ? C.go : C.low, marginTop: 8, fontSize: 15 }} accessibilityLiveRegion="polite">{garmin.text}</Text> : null}
               {data.garminSent ? <Small style={{ marginTop: 6 }}>Last sent {new Date(data.garminSent).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</Small> : null}
             </View>

@@ -9,7 +9,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { getLaps, getStreams, pull, sendWorkouts } from './intervals';
+import { clearOtherWorkouts, getLaps, getStreams, pull, sendWorkouts } from './intervals';
 import { forecast } from './weather';
 import { key, addDays } from './dates';
 import { energy, loadByDay } from './coach';
@@ -407,16 +407,21 @@ export function DataProvider({ children }) {
       runSync: () => runSync(),
       // Send the coach's next 7 days to intervals.icu (which passes them on to Garmin).
       // garmin: { date: intervals.icu event id } so a resend replaces them instead of doubling up.
-      sendToGarmin: async () => {
+      // plan: pass a just-imported plan (the saved one isn't updated yet). Every run also removes planned workouts on those
+      // 7 days that Pulse didn't send, so intervals.icu and Garmin only hold the current plan.
+      sendToGarmin: async (plan = data.coachPlan) => {
         if (!creds) return { ok: false, error: 'Connect intervals.icu first (Log tab → Connect).' };
-        if (!data.coachPlan) return { ok: false, error: 'Import a plan from Pulse Coach first.' };
+        if (!plan) return { ok: false, error: 'Import a plan from Pulse Coach first.' };
         const from = key(new Date()), dates = Array.from({ length: 7 }, (_, i) => key(addDays(new Date(), i)));
-        const items = garminEvents(data.coachPlan, from, 7);
-        // Workouts sent before for these 7 days (saved as { ev, date } per session, or just an id per date before double days).
-        const sentFor = ([k, v]) => dates.includes(v?.date || k.slice(0, 10));
+        const items = garminEvents(plan, from, 7);
+        // Workouts Pulse sent before from today on (saved as { ev, date } per session, or just an id per date before double days).
+        const sentFor = ([k, v]) => (v?.date || k.slice(0, 10)) >= from;
         const old = Object.entries(data.garmin || {}).filter(sentFor).map(([, v]) => v?.ev ?? v).filter(Boolean);
         try {
           const ids = await sendWorkouts(creds, items, old);
+          const mine = Object.values(ids).map(v => v?.ev).filter(v => v != null);
+          let removed = [];
+          try { removed = await clearOtherWorkouts(creds, from, dates[6], mine); } catch { /* the new plan is sent; leave the rest */ }
           update(d => {
             const g = { ...(d.garmin || {}) };
             for (const e of Object.entries(g)) if (sentFor(e)) delete g[e[0]];
@@ -424,7 +429,7 @@ export function DataProvider({ children }) {
             for (const [k, v] of Object.entries(g)) if ((v?.date || k.slice(0, 10)) < key(addDays(new Date(), -30))) delete g[k]; // forget old ones
             return { garmin: g, garminSent: Date.now() };
           });
-          return { ok: true, sent: items.length, structured: items.filter(x => x.structured).length, auto: items.filter(x => x.auto).length, cardio: items.filter(x => ['Run', 'Ride', 'Swim'].includes(x.event.type)).length };
+          return { ok: true, removed, sent: items.length, structured: items.filter(x => x.structured).length, auto: items.filter(x => x.auto).length, cardio: items.filter(x => ['Run', 'Ride', 'Swim'].includes(x.event.type)).length };
         } catch (e) { return { ok: false, error: e?.message || 'Sending failed.' }; }
       },
     };

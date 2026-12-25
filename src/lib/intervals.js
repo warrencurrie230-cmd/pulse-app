@@ -47,6 +47,16 @@ export async function sendWorkouts(creds, items, oldIds = []) {
   return ids;
 }
 
+// Planned workouts on the intervals.icu calendar between two dates that Pulse didn't send (e.g. from another app or an
+// older plan), removed so only the current plan is left. Races, notes and finished activities are never touched.
+export async function clearOtherWorkouts(creds, oldest, newest, keepIds = []) {
+  const keep = new Set(keepIds.map(String));
+  const evs = (await call('GET', `/events?oldest=${oldest}&newest=${newest}`, creds)) || [];
+  const gone = evs.filter(e => e?.category === 'WORKOUT' && !keep.has(String(e.id)));
+  for (const e of gone) await call('DELETE', `/events/${encodeURIComponent(e.id)}`, creds);
+  return gone.map(e => ({ date: String(e.start_date_local || '').slice(0, 10), name: e.name || 'Workout' }));
+}
+
 // The reps and laps of one activity (intervals.icu finds them from your watch's laps and the power, pace or HR).
 // id is intervals.icu's activity id (Pulse stores it as 'icu-' + id). Returns [] if there are none.
 export async function getLaps(creds, id, sport) {
