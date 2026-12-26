@@ -125,6 +125,7 @@ export default function SessionCardScreen() {
                 </Row>
               ) : null}
               <Field label="Name (shown if there’s no logo)" value={s.name || ''} onChangeText={v => setSponsor(i, { name: v })} />
+              <Field label="Instagram handle (for the caption)" value={s.ig || ''} onChangeText={v => setSponsor(i, { ig: v.replace(/\s+/g, '') })} placeholder="@theirhandle" autoCapitalize="none" autoCorrect={false} />
               {i === 2 && <Field label="Label" value={s.label || ''} onChangeText={v => setSponsor(i, { label: v })} placeholder="e.g. BIKE FIT PARTNER" />}
             </View>
           );

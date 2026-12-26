@@ -75,7 +75,9 @@ export function cardCaption(d, w, words = {}, kit = {}) {
     const name = words.raceName || d.race.name, line = words.raceLine || d.race.line;
     out.push('', d.race.days > 0 ? `${d.race.days} day${d.race.days === 1 ? '' : 's'} to go to ${nice(name)} 🏁` : `Race day: ${nice(name)} 🏁`, nice(line));
   }
-  const thanks = (kit.sponsors || []).map(s => s?.name).filter(Boolean);
+  // Each sponsor by Instagram handle where given (so they're tagged), else by name.
+  const handle = h => (h ? '@' + String(h).trim().replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '') : null);
+  const thanks = (kit.sponsors || []).map(s => handle(s?.ig) || s?.name).filter(x => x && x !== '@');
   if (thanks.length) out.push('', `Thanks to ${thanks.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the support 🙏`);
   const raceTag = d.race ? '#' + String(words.raceName || d.race.name).toLowerCase().replace(/[^a-z0-9]/g, '') : null;
   const tags = [...(TAGS[d.title] || []), '#triathlon', '#triathlontraining', raceTag, d.race ? '#raceprep' : null].filter(Boolean);
