@@ -73,7 +73,7 @@ export function readPlan(text) {
 }
 
 // The coach's meal plan, if the plan came with one.
-const SLOT_NAMES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+const SLOT_NAMES = ['Breakfast', 'Pre-training', 'During training', 'Post-training', 'Lunch', 'Snack', 'Dinner'];
 function readMeals(m) {
   if (!m || !Array.isArray(m.days)) return null;
   const days = m.days.filter(d => d && DATE.test(d.date)).map(d => ({
