@@ -54,6 +54,35 @@ export function cardData(w, workouts, metrics, races) {
   return { title, sub, stats, tags, race, routeName: (w.name || '').toUpperCase(), pool: sport === 'Swim' && !ow ? (w.pool ? `${w.pool} M POOL` : 'POOL') : null, indoor: sport === 'Bike' && /virtual/i.test(w.sport || '') };
 }
 
+// ---- caption for Instagram and other posts ----
+// Shout-case card text ("PORT ELIZABETH: 90 MIN ROAD RIDE") in Title Case for a post, keeping units and small words lower-case.
+const SMALL = new Set(['min', 'km', 'm', 'h', 'and', 'or', 'to', 'of', 'the', 'a', 'an', 'at', 'in', 'on', 'with', 'for', 'off', 'after', 'x']);
+const nice = t => { const x = String(t || ''); return x !== x.toUpperCase() ? x : x.toLowerCase().split(' ').map((w, i) => (i && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' '); };
+const GENERIC = /^(morning|afternoon|evening|lunch|night)?\s*(run|ride|swim|workout|row|walk)$/i;
+const TAGS = { RIDE: ['#cycling', '#roadcycling', '#biketraining'], RUN: ['#running', '#runningtraining'], 'BRICK RUN': ['#bricksession', '#running', '#cycling'], 'POOL SWIM': ['#swimming', '#swimtraining'], 'OPEN WATER SWIM': ['#openwaterswimming', '#swimming'], 'INDOOR RIDE': ['#indoorcycling', '#biketraining'] };
+const EMOJI = { RIDE: '🚴', 'INDOOR RIDE': '🚴', RUN: '🏃', 'BRICK RUN': '🚴➡️🏃', 'POOL SWIM': '🏊', 'OPEN WATER SWIM': '🌊🏊' };
+export function cardCaption(d, w, words = {}, kit = {}) {
+  const title = words.title || d.title, route = words.routeName ?? d.routeName, out = [];
+  out.push(`${EMOJI[d.title] || '💪'} ${nice(title)} · ${nice(words.sub || d.sub)}`);
+  if (route && !GENERIC.test(String(route).trim())) out.push(nice(route));
+  const LABEL = { 'Elevation': 'climbing', 'Heart rate': 'avg HR', 'Avg power': 'avg', 'Stroke rate': 'stroke rate', 'Cadence': 'cadence' };
+  const stats = d.stats.filter(s => s.value !== '–' && !['Load', 'Calories'].includes(s.label)).map(s => {
+    const v = `${s.value}${s.unit && !/^\//.test(s.unit) ? ' ' : ''}${s.unit}`.trim();
+    return s.label === 'Heart rate' ? `avg HR ${s.value} bpm` : LABEL[s.label] && s.label !== 'Heart rate' ? `${v} ${LABEL[s.label]}` : v;
+  });
+  if (stats.length) out.push(stats.join(' · '));
+  if (d.race) {
+    const name = words.raceName || d.race.name, line = words.raceLine || d.race.line;
+    out.push('', d.race.days > 0 ? `${d.race.days} day${d.race.days === 1 ? '' : 's'} to go to ${nice(name)} 🏁` : `Race day: ${nice(name)} 🏁`, nice(line));
+  }
+  const thanks = (kit.sponsors || []).map(s => s?.name).filter(Boolean);
+  if (thanks.length) out.push('', `Thanks to ${thanks.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the support 🙏`);
+  const raceTag = d.race ? '#' + String(words.raceName || d.race.name).toLowerCase().replace(/[^a-z0-9]/g, '') : null;
+  const tags = [...(TAGS[d.title] || []), '#triathlon', '#triathlontraining', raceTag, d.race ? '#raceprep' : null].filter(Boolean);
+  out.push('', [...new Set(tags)].join(' '));
+  return out.join('\n');
+}
+
 // ---- drawing ----
 const loadImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 

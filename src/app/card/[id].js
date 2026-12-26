@@ -1,9 +1,10 @@
 // SESSION CARD screen: preview a session's card, change the wording, add sponsor logos, then save or share it.
 import { useEffect, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useData } from '../../lib/store';
-import { cardData, drawCard, shrinkLogo } from '../../lib/sessioncard';
+import { cardCaption, cardData, drawCard, shrinkLogo } from '../../lib/sessioncard';
+import { copy } from '../../lib/clipboard';
 import { Button, C, Card, Field, H2, Row, Small } from '../../components/ui';
 
 const pickFile = () => new Promise(res => {
@@ -45,6 +46,7 @@ export default function SessionCardScreen() {
   const name = `Pulse ${w.date} ${w.name}`.replace(/[^\w\d -]+/g, '').trim() + '.png';
   const save = () => { const a = document.createElement('a'); a.href = img; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
   const share = async () => {
+    try { await copy(caption); setMsg('Caption copied: paste it into your post.'); } catch { /* sharing still works */ }
     try {
       const blob = await (await fetch(img)).blob(), file = new File([blob], name, { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
@@ -55,6 +57,8 @@ export default function SessionCardScreen() {
   const upload = async i => { const f = await pickFile(); if (!f) return; try { setSponsor(i, { logo: await shrinkLogo(f) }); } catch { setMsg('Couldn’t read that picture.'); } };
   const d = cardData(w, workouts, metrics, data.races);
   const setWords = patch => saveCardText(id, { ...words, ...patch });
+  const caption = words.caption ?? cardCaption(d, w, words, kit);
+  const copyCaption = async () => { try { await copy(caption); setMsg('Caption copied: paste it into your post.'); } catch { setMsg('Couldn’t copy. Press and hold the caption below, then Select All and Copy.'); } };
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
@@ -68,6 +72,17 @@ export default function SessionCardScreen() {
       <Small style={{ marginTop: 6 }}>Share → Save Image puts it in your Photos. It’s 1920 × 1080 (full HD), ready to drop into your wall video.</Small>
       {msg && <Text style={{ color: C.ink, marginTop: 6 }}>{msg}</Text>}
       {!route && w.source === 'intervals' && <Small style={{ marginTop: 6 }}>No GPS route for this session{d.pool ? ' (pool swims have none)' : d.indoor ? ' (indoor rides have none)' : ''}.</Small>}
+
+      <H2>Caption for your post</H2>
+      <Card>
+        <Small>Written from this session, ready for Instagram, Facebook or Strava. Share copies it for you; paste it into your post. Change anything you like.</Small>
+        <TextInput multiline value={caption} onChangeText={v => setWords({ caption: v })} accessibilityLabel="Caption"
+          style={{ marginTop: 10, minHeight: 170, backgroundColor: '#fff', borderRadius: 12, padding: 12, fontSize: 15, color: C.ink, textAlignVertical: 'top' }} />
+        <Row style={{ marginTop: 10 }}>
+          <Button title="Copy caption" onPress={copyCaption} />
+          {words.caption != null && <Button kind="ghost" title="Back to Pulse’s caption" onPress={() => { const { caption: _c, ...rest } = words; saveCardText(id, rest); }} />}
+        </Row>
+      </Card>
 
       <H2>Wording</H2>
       {!edit ? <Button kind="ghost" title="Change the wording" style={{ alignSelf: 'flex-start' }} onPress={() => setEdit(true)} /> : (
