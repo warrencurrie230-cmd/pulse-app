@@ -199,10 +199,26 @@ function RacePlanCard({ race }) {
       <H2>Race-day plan</H2>
       <Card>
         {p.total && <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700', color: C.ink }}>Expected finish</Text><Text style={{ fontWeight: '800', color: C.ink, fontSize: 18 }}>{fmtTime(p.total)}</Text></Row>}
-        {p.tri && p.total && <Small style={{ fontSize: 13 }}>Includes transitions and a slower run off the bike.</Small>}
+        {p.tri && p.total && <Small style={{ fontSize: 13 }}>Includes transitions and a slower run off the bike. Leg clock is the time into that leg when you reach the end of each stretch: set your watch to show the leg (lap) time.</Small>}
         {p.legs.map(l => (
           <View key={l.sport} style={{ marginTop: 12 }}>
             <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700', color: C.ink }}>{l.sport} {l.km < 1 ? `${Math.round(l.km * 1000)} m` : `${Math.round(l.km * 10) / 10} km`}</Text>{l.time && <Text style={{ color: C.ink, fontWeight: '600' }}>{fmtTime(l.time)}</Text>}</Row>
+            {l.targets && (
+              <View style={{ marginTop: 6, marginBottom: 4, backgroundColor: '#fff', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Text style={{ flex: 1.3, color: C.mute, fontSize: 12, fontWeight: '600' }}>STRETCH</Text>
+                  <Text style={{ flex: 1.4, color: C.mute, fontSize: 12, fontWeight: '600' }}>PACE</Text>
+                  <Text style={{ flex: 0.8, color: C.mute, fontSize: 12, fontWeight: '600', textAlign: 'right' }}>LEG CLOCK</Text>
+                </Row>
+                {l.targets.map(t => (
+                  <Row key={t.seg} style={{ justifyContent: 'space-between', paddingVertical: 3, borderTopWidth: 1, borderTopColor: C.line }}>
+                    <Text style={{ flex: 1.3, color: C.ink, fontSize: 14 }}>{t.seg}</Text>
+                    <Text style={{ flex: 1.4, color: C.ink, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{t.pace}</Text>
+                    <Text style={{ flex: 0.8, color: C.ink, fontSize: 14, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{fmtTime(t.at)}</Text>
+                  </Row>
+                ))}
+              </View>
+            )}
             {l.lines.map((x, i) => <Text key={i} style={{ color: C.ink, fontSize: 14, lineHeight: 20, marginTop: 2 }}>• {x}</Text>)}
           </View>
         ))}

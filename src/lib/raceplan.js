@@ -10,6 +10,28 @@ function bikeIF(km, tri) {
   if (tri) return km >= 150 ? [0.65, 0.72] : km >= 80 ? [0.72, 0.78] : km >= 35 ? [0.8, 0.85] : [0.85, 0.9];
   return km >= 100 ? [0.75, 0.8] : km >= 50 ? [0.85, 0.9] : km >= 35 ? [0.88, 0.95] : [0.95, 1.0];
 }
+// Pace targets for one leg: [{ seg, pace, at }] where at is the time into the leg (minutes) at the end of the segment.
+const dist = km => (km < 1 ? `${Math.round(km * 1000)} m` : `${Math.round(km * 10) / 10} km`);
+function swimTargets(km, time) {
+  const per100 = (time * 60) / (km * 10), cut = [1, 2, 3].map(i => km * i / 3);
+  return cut.map((c, i) => ({ seg: `${dist(i ? cut[i - 1] : 0).replace(/^0 m$/, 'Start')} – ${dist(c)}`, pace: `${mmss(per100)} /100 m`, at: time * c / km }));
+}
+function bikeTargets(km, time, watts) {
+  const n = 4, sp = km / (time / 60);
+  return Array.from({ length: n }, (_, i) => ({ seg: `${dist(km * i / n).replace(/^0 m$/, 'Start')} – ${dist(km * (i + 1) / n)}`, pace: `${sp.toFixed(1)} km/h${watts ? ` · ${watts}` : ''}`, at: time * (i + 1) / n }));
+}
+// Run: start at the easy end, settle into the middle, finish at the faster end; the three add up to the predicted time.
+function runTargets(km, time, slow, fast) {
+  const first = Math.min(2, Math.round(km * 0.2 * 10) / 10), last = first, mid = km - first - last;
+  const midPace = (time - first * slow - last * fast) / mid;
+  const p = m => `${mmss(m * 60)} /km`;
+  return [
+    { seg: `Start – ${dist(first)}`, pace: p(slow), at: first * slow },
+    { seg: `${dist(first)} – ${dist(first + mid)}`, pace: p(midPace), at: first * slow + mid * midPace },
+    { seg: `${dist(first + mid)} – ${dist(km)}`, pace: p(fast), at: time },
+  ];
+}
+
 // How much slower the run is off the bike than fresh, by race.
 const offBike = km => (km >= 40 ? [0.1, 0.15] : km >= 20 ? [0.05, 0.08] : [0.03, 0.05]);
 
@@ -24,7 +46,7 @@ export function racePlan(race, metrics, workouts, athlete, asOf) {
   if (R.legs.swim) {
     const km = R.legs.swim, t = bestOf(predictAt(metrics, workouts, 'Swim', km, asOf ?? undefined));
     const time = t ? t * (tri ? 1.03 : 1) : null; if (time) total += time;
-    legs.push({ sport: 'Swim', km, time, lines: [
+    legs.push({ sport: 'Swim', km, time, targets: time ? swimTargets(km, time) : null, lines: [
       time ? `Aim for about ${mmss((time * 60) / (km * 10))} /100 m${tri ? ' (a touch easier than flat out, to save your legs and arms for the bike)' : ''}.` : 'Swim at a pace you could hold for the whole distance; ease into it for the first 200 m.',
       'Start wide or at the back if crowds bother you, and sight every 6–8 strokes in open water.',
       tri ? 'Kick a little harder for the last 100 m to wake your legs up for the bike.' : 'Build the pace in the second half if you feel good.',
@@ -33,7 +55,7 @@ export function racePlan(race, metrics, workouts, athlete, asOf) {
   if (R.legs.bike) {
     const km = R.legs.bike, [a, b] = bikeIF(km, tri), t = bestOf(predictAt(metrics, workouts, 'Bike', km, asOf ?? undefined));
     const time = t ? t * (tri ? 1.04 : 1) : null; if (time) total += time;
-    legs.push({ sport: 'Bike', km, time, lines: [
+    legs.push({ sport: 'Bike', km, time, targets: time ? bikeTargets(km, time, ftp ? `${Math.round(ftp * a)}–${Math.round(ftp * b)} W` : null) : null, lines: [
       ftp ? `Hold ${Math.round(ftp * a)}–${Math.round(ftp * b)} W on average (${Math.round(a * 100)}–${Math.round(b * 100)}% of your ${ftp} W FTP).` : `Ride at ${a >= 0.85 ? 'zone 3–4' : 'zone 2–3'} heart rate. Pulse can give watts once intervals.icu has your FTP.`,
       'Keep surges on hills under about 110% of that target; spin a lighter gear rather than grinding.',
       tri ? 'Ease off slightly in the last 5 km and spin a higher cadence to get ready to run.' : 'Save something for the last quarter, then empty the tank.',
@@ -44,7 +66,9 @@ export function racePlan(race, metrics, workouts, athlete, asOf) {
     const [s1, s2] = tri ? offBike(km) : [0, 0];
     const time = fresh ? fresh * (1 + (s1 + s2) / 2) : null; if (time) total += time;
     const pace = m => mmss((m * 60) / km);
-    legs.push({ sport: 'Run', km, time, lines: [
+    // per-km minutes: easy start (slow end of the off-the-bike range, or 5 s slower than target), faster finish
+    const tgt = time ? time / km : null, slow = tgt && (tri ? (fresh * (1 + s2)) / km : tgt + 5 / 60), fast = tgt && (tri ? (fresh * (1 + s1)) / km : Math.max(tgt - 5 / 60, tgt * 0.98));
+    legs.push({ sport: 'Run', km, time, targets: time && km >= 3 ? runTargets(km, time, Math.max(slow, tgt), Math.min(fast, tgt)) : null, lines: [
       fresh ? (tri ? `Your fresh-legs pace is about ${pace(fresh)} /km. Off the bike, aim for ${pace(fresh * (1 + s1))}–${pace(fresh * (1 + s2))} /km.` : `Aim for about ${pace(fresh)} /km.`) : 'Run at a pace that feels controlled for the first half.',
       tri ? 'Your legs will feel heavy for the first 1–2 km: shorten your stride and keep your cadence up rather than chasing pace.' : 'Start the first kilometre 5–10 seconds slower than target, then settle in.',
       km >= 20 ? 'Walk the aid stations if it helps you drink and take a gel properly.' : 'Push the last quarter if you feel good.',
