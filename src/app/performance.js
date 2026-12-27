@@ -7,7 +7,7 @@ import { goalHistory, predictedFinish, racePlan, racePlanRequest } from '../lib/
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { copy } from '../lib/clipboard';
 import { COACH_URL } from '../lib/coachplan';
-import { RACES, RACE_GROUPS, bestOf, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, zoneTotals } from '../lib/performance';
+import { RACES, RACE_GROUPS, bestOf, fitnessForecast, fmtTime, intensitySplit, predictions, raceReadiness, resultPace, zoneTotals } from '../lib/performance';
 import { FitnessChart, ZoneBar } from '../components/Performance';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
 import { RaceResults, readTime } from '../components/RaceResults';
@@ -232,6 +232,7 @@ export default function Performance() {
   const [editing, setEditing] = useState(null); // a race id, 'new', or null
   const editRace = editing && editing !== 'new' ? races.find(r => r.id === editing) : null;
   const goalPredicted = race ? predictedFinish(race, metrics, workouts, data.athlete) : null;
+  const dayPlan = race ? racePlan(race, metrics, workouts, data.athlete) : null;
   const [span, setSpan] = useState(28);
   const rr = race ? raceReadiness(race, metrics, workouts, data.coachPlan) : null;
   const fc = fitnessForecast(metrics, workouts, data.coachPlan, race?.date);
@@ -278,12 +279,18 @@ export default function Performance() {
           {rr.legs.some(l => l.time) && (
             <View style={{ marginTop: 12 }}>
               <Text style={{ fontWeight: '700', color: C.ink }}>Predicted race time</Text>
-              {rr.legs.map(l => (
-                <Row key={l.sport} style={{ justifyContent: 'space-between', paddingVertical: 4, borderTopWidth: 1, borderTopColor: C.line }}>
-                  <Text style={{ color: C.ink }}>{l.sport} {l.label}</Text>
-                  <Text style={{ color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{l.time ? fmtTime(l.time) : 'not enough data'}</Text>
-                </Row>
-              ))}
+              {rr.legs.map(l => {
+                const day = rr.legs.length > 1 ? dayPlan?.legs.find(x => x.sport === l.sport) : null;
+                return (
+                  <View key={l.sport} style={{ paddingVertical: 4, borderTopWidth: 1, borderTopColor: C.line }}>
+                    <Row style={{ justifyContent: 'space-between' }}>
+                      <Text style={{ color: C.ink }}>{l.sport} {l.label}</Text>
+                      <Text style={{ color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{l.time ? `${fmtTime(l.time)}  ·  ${resultPace(l.sport, l.km, l.time)}` : 'not enough data'}</Text>
+                    </Row>
+                    {day?.time ? <Small style={{ fontSize: 13, textAlign: 'right', fontVariant: ['tabular-nums'] }}>Race day: {fmtTime(day.time)}  ·  {resultPace(l.sport, day.km, day.time)}</Small> : null}
+                  </View>
+                );
+              })}
               {rr.legs.length > 1 && rr.legs.every(l => l.time) && (<>
                 <Row style={{ justifyContent: 'space-between', paddingVertical: 4, borderTopWidth: 1, borderTopColor: C.line }}>
                   <Text style={{ color: C.ink, fontWeight: '700' }}>Legs added up</Text>
@@ -295,7 +302,7 @@ export default function Performance() {
                     <Text style={{ color: C.go, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmtTime(goalPredicted)}</Text>
                   </Row>
                 ) : null}
-                <Small style={{ fontSize: 13 }}>The legs are each as if done fresh. The race-day estimate adds transitions, a slightly easier swim and bike, and a slower run off the bike: it matches the finish time in the race-day plan.</Small>
+                <Small style={{ fontSize: 13 }}>Times and paces are each leg as if done fresh; the grey line under each is the race-day time and pace to aim for. The race-day estimate adds transitions, a slightly easier swim and bike, and a slower run off the bike: it matches the finish time in the race-day plan.</Small>
               </>)}
               {rr.legs.some(l => !l.time) && <Small style={{ fontSize: 13 }}>A leg needs at least one recent outdoor session of that sport with distance (runs 3 km+, rides 15 km+, swims 400 m+).</Small>}
             </View>
