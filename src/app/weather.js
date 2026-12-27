@@ -24,6 +24,8 @@ export default function Weather() {
   const i = start ?? best?.i ?? from;
 
   const [q, setQ] = useState(''); const [found, setFound] = useState(null); const [msg, setMsg] = useState(null);
+  const [addQ, setAddQ] = useState(''); const [addFound, setAddFound] = useState(null);
+  const places = set.places?.length ? set.places : set.home ? [set.home] : [];
   const [route, setRoute] = useState({ name: '', q: '', found: null, dir: null });
 
   useEffect(() => { refreshWeather(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- on open
@@ -65,6 +67,11 @@ export default function Weather() {
           <Button kind="ghost" title={wxState.busy ? 'Updating…' : 'Update'} disabled={wxState.busy} onPress={() => refreshWeather(true)} />
         </Row>
         {wxState.error && <Text style={{ color: C.low, marginTop: 6 }}>{wxState.error}</Text>}
+        {places.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 8 }}>
+            {places.map(p => <Chip key={p.name} label={p.name.split(',')[0]} on={p.name === set.home.name} onPress={() => { setWeather({ home: p }); setStart(null); }} />)}
+          </ScrollView>
+        )}
 
         {hours.length > 0 && (<>
           <H2>Should I go outside?</H2>
@@ -129,6 +136,23 @@ export default function Weather() {
             ))}
           </View>
           {msg && <Text style={{ color: C.low, marginTop: 8 }}>{msg}</Text>}
+        </Card>
+        <H2>Your places</H2>
+        <Card>
+          <Small>Tap a place at the top of this page to see its forecast. Add places you train or race at.</Small>
+          {places.map(p => (
+            <Row key={p.name} style={{ flexWrap: 'nowrap', marginTop: 8 }}>
+              <Text style={{ flex: 1, color: C.ink }}>{p.name}{p.name === set.home.name ? <Text style={{ color: C.mute }}> · showing</Text> : null}</Text>
+              {p.name !== set.home.name && (
+                <Pressable onPress={() => setWeather({ places: places.filter(x => x.name !== p.name) })} accessibilityLabel={`Remove ${p.name}`} hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ fontSize: 22, color: C.mute }}>×</Text>
+                </Pressable>
+              )}
+            </Row>
+          ))}
+          <Field label="Add a place" value={addQ} onChangeText={setAddQ} placeholder="e.g. Kasouga" style={{ marginTop: 12, minWidth: 0 }} />
+          <Button kind="ghost" title="Search" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => search(addQ, setAddFound)} />
+          {addFound?.map(p => <Button key={p.name + p.lat} kind="ghost" title={p.name} style={{ marginTop: 6 }} onPress={() => { setWeather({ places: [...places.filter(x => x.name !== p.name), p], home: p }); setAddFound(null); setAddQ(''); setStart(null); }} />)}
         </Card>
         <Button kind="ghost" title="Change location" style={{ marginTop: 16, alignSelf: 'flex-start' }} onPress={() => setWeather({ home: null })} />
       </>)}

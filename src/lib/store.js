@@ -207,7 +207,7 @@ export function DataProvider({ children }) {
       },
       disconnectGarmin: async () => { await secure.del(GARMIN_KEY); setGconn(null); update(() => ({ gsynced: {}, lastGarmin: null })); },
       refreshWeather: force => refreshWeather(data.weather?.home, force, data.wx),
-      setWeather: patch => { update(d => ({ weather: { ...(d.weather || EMPTY.weather), ...patch } })); if (patch.home) refreshWeather(patch.home, true, null); },
+      setWeather: patch => { update(d => { const w = { ...(d.weather || EMPTY.weather), ...patch }; if (patch.home && !(w.places || []).some(p => p.name === patch.home.name)) w.places = [...(w.places || []), patch.home]; return { weather: w }; }); if (patch.home) refreshWeather(patch.home, true, null); },
       setRace: race => update(() => ({ race })),
       // Your races (more than one). race stays as the main one for older code.
       saveRace: r => update(d => ({ races: [...allRaces(d).filter(x => x.id !== r.id), r].sort((a, b) => a.date.localeCompare(b.date)) })),

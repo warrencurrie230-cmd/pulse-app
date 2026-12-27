@@ -22,10 +22,19 @@ export async function forecast(lat, lon) {
   }));
 }
 
+// Small local spots the place search may not know.
+const LOCAL = [{ name: 'Kasouga, Eastern Cape, South Africa', lat: -33.648, lon: 26.787 }];
+
 // Look up a town or landmark by name.
 export async function findPlace(name) {
-  const j = await getJson(`${GEO}?name=${encodeURIComponent(name)}&count=6&format=json`);
-  return (j.results || []).map(r => ({ name: [r.name, r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude }));
+  const q = name.trim().toLowerCase();
+  const mine = LOCAL.filter(p => p.name.toLowerCase().startsWith(q));
+  let found = [];
+  try {
+    const j = await getJson(`${GEO}?name=${encodeURIComponent(name)}&count=6&format=json`);
+    found = (j.results || []).map(r => ({ name: [r.name, r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude }));
+  } catch (e) { if (!mine.length) throw e; }
+  return [...mine, ...found];
 }
 
 const rad = d => (d * Math.PI) / 180;
