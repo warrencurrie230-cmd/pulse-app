@@ -60,7 +60,15 @@ export const cleanBarcode = s => (s || '').replace(/\D/g, '');
 export async function lookupBarcode(code) {
   const c = cleanBarcode(code);
   if (c.length < 6) throw new Error('That barcode looks too short. Check the numbers under the bars.');
-  const j = await getJson(`${OFF}/api/v2/product/${c}.json?fields=${FIELDS}`);
-  if (j.status === 0 || !j.product) return null;
-  return mapProduct({ ...j.product, code: c });
+  // The database answers 404 for a product it doesn't have: that's "not found", not an error. Also try the same code
+  // with or without a leading zero (12-digit UPC vs 13-digit EAN).
+  const tries = [...new Set([c, c.length === 12 ? '0' + c : null, c.length === 13 && c[0] === '0' ? c.slice(1) : null].filter(Boolean))];
+  for (const t of tries) {
+    const res = await fetch(`${OFF}/api/v2/product/${t}.json?fields=${FIELDS}`, { headers: { Accept: 'application/json' } });
+    if (res.status === 404) continue;
+    if (!res.ok) throw new Error(`The food database answered ${res.status}. Try again in a minute.`);
+    const j = await res.json();
+    if (j.status !== 0 && j.product) return mapProduct({ ...j.product, code: t });
+  }
+  return null;
 }

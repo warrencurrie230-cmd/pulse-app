@@ -129,7 +129,7 @@ export default function FoodFinder({ slot, onAdd }) {
     run(async () => {
       const r = await lookupBarcode(c); setList(null);
       if (r) setItem(r);
-      else setMsg('That barcode isn’t in the database yet. Search by name, or type the values from the label below.');
+      else setMsg(`Barcode ${cleanBarcode(c)} isn’t in the food database yet. Search by name, or type the values from the label below (per serving, or per 100 g with the grams you ate).`);
     });
   }, []);
   const photo = () => run(async () => { const c = await photoBarcode(); if (c) byCode(c); });
