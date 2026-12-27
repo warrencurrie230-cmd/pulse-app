@@ -289,7 +289,13 @@ export default function Performance() {
                   <Text style={{ color: C.ink, fontWeight: '700' }}>Legs added up</Text>
                   <Text style={{ color: C.ink, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmtTime(rr.legs.reduce((a, l) => a + l.time, 0))}</Text>
                 </Row>
-                <Small style={{ fontSize: 13 }}>Each leg as if done fresh. Add transitions, and expect the run off the bike to be slower, more so in longer races.</Small>
+                {goalPredicted ? (
+                  <Row style={{ justifyContent: 'space-between', paddingVertical: 4, borderTopWidth: 1, borderTopColor: C.line }}>
+                    <Text style={{ color: C.ink, fontWeight: '700' }}>Race-day estimate</Text>
+                    <Text style={{ color: C.go, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmtTime(goalPredicted)}</Text>
+                  </Row>
+                ) : null}
+                <Small style={{ fontSize: 13 }}>The legs are each as if done fresh. The race-day estimate adds transitions, a slightly easier swim and bike, and a slower run off the bike: it matches the finish time in the race-day plan.</Small>
               </>)}
               {rr.legs.some(l => !l.time) && <Small style={{ fontSize: 13 }}>A leg needs at least one recent outdoor session of that sport with distance (runs 3 km+, rides 15 km+, swims 400 m+).</Small>}
             </View>
