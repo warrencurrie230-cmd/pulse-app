@@ -16,7 +16,7 @@ export function brickInfo(run, workouts, metrics) {
   const out = { ride, slower: null };
   if (run.km && run.min) {
     const before = key(addDays(parse(run.date), -1));
-    const fresh = predictAt(metrics, workouts.filter(w => w.id !== run.id), 'Run', run.km, before).recent;
+    const fresh = predictAt(metrics, workouts.filter(w => w.id !== run.id), 'Run', run.km, before, { strava: false }).recent;
     if (fresh) out.slower = Math.round(((run.min - fresh) / fresh) * 1000) / 10;
     out.freshPace = fresh ? fresh / run.km : null;
     out.pace = run.min / run.km;

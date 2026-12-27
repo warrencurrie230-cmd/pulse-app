@@ -137,7 +137,7 @@ export function DataProvider({ children }) {
   const value = useMemo(() => {
     // Race results and today's FTP feed every race-time prediction.
     const ftpNow = data.athlete?.bike?.ftp || [...data.activities].sort((a, b) => b.date.localeCompare(a.date)).find(a => a.ftp)?.ftp || null;
-    setPerfContext({ results: data.results || [], ftp: ftpNow, paceFrom: data.paceFrom || null });
+    setPerfContext({ results: data.results || [], ftp: ftpNow, paceFrom: data.paceFrom || null, strava: data.strava?.rows || [] });
     setLinks(data.links, data.coachPlan);
     // Every screen sees all your races, and race = the main one (next A race, else the next race).
     const races = allRaces(data), view = { ...data, races, race: mainRace(races, key(new Date())) };

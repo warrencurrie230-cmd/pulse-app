@@ -199,10 +199,12 @@ function RacePlanCard({ race }) {
       <H2>Race-day plan</H2>
       <Card>
         {p.total && <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700', color: C.ink }}>Expected finish</Text><Text style={{ fontWeight: '800', color: C.ink, fontSize: 18 }}>{fmtTime(p.total)}</Text></Row>}
+        <Small style={{ fontSize: 13 }}>Worked out from your sessions up to your last sync{data.lastSync ? ` (${new Date(data.lastSync).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}: the best of the last 12 weeks, from intervals.icu and your Strava history.</Small>
         {p.tri && p.total && <Small style={{ fontSize: 13 }}>Includes transitions and a slower run off the bike. Leg clock is the time into that leg when you reach the end of each stretch: set your watch to show the leg (lap) time.</Small>}
         {p.legs.map(l => (
           <View key={l.sport} style={{ marginTop: 12 }}>
             <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700', color: C.ink }}>{l.sport} {l.km < 1 ? `${Math.round(l.km * 1000)} m` : `${Math.round(l.km * 10) / 10} km`}</Text>{l.time && <Text style={{ color: C.ink, fontWeight: '600' }}>{fmtTime(l.time)}</Text>}</Row>
+            {l.basis ? <Small style={{ fontSize: 13 }}>Based on: {l.basis.replace(/^from your /, '')}</Small> : null}
             {l.targets && (
               <View style={{ marginTop: 6, marginBottom: 4, backgroundColor: '#fff', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
                 <Row style={{ justifyContent: 'space-between' }}>

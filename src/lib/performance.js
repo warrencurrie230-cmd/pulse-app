@@ -1,7 +1,7 @@
 // Performance: time in zones, fitness forecast, race time predictions and race readiness.
 // Fitness (CTL), fatigue (ATL) and form (CTL − ATL) come from intervals.icu; the forecast and
 // predictions are Pulse's own estimates and are labelled that way on screen.
-import { addDays, key, parse } from './dates';
+import { addDays, fmtDay, key, parse } from './dates';
 import { planDays, sportOf } from './coachplan';
 
 export const ZONE_NAMES = ['Recovery', 'Endurance', 'Tempo', 'Threshold', 'VO2 max', 'Anaerobic', 'Sprint'];
@@ -123,7 +123,7 @@ export const BIKE_DISTANCES = [['20 km', 20], ['40 km', 40], ['55 km', 55], ['10
 
 // Your own race results (entered in Performance) and today's FTP, set by the store so every
 // prediction can use them. results: [{ id, sport: 'Bike'|'Run'|'Swim', name, date, km, min, elev, watts }]
-let CTX = { results: [], ftp: null, paceFrom: null };
+let CTX = { results: [], ftp: null, paceFrom: null, strava: [] };
 export function setPerfContext(c) { CTX = { ...CTX, ...c }; }
 
 // Average power you can hold for a ride of this many hours, as a share of FTP.
@@ -148,18 +148,32 @@ export function resultAt(sport, km, asOf = key(new Date())) {
 
 // One sport at one distance, as it stood on asOf: { vo2, recent, result } in minutes (vo2 is for runs only).
 const FROM = { Run: [3, 60, 1.06], Swim: [0.4, 10, 1.04], Bike: [15, 300, 1.03] }; // shortest and longest session used, Riegel exponent
-export function predictAt(metrics, workouts, sport, km, asOf = key(new Date())) {
+export function predictAt(metrics, workouts, sport, km, asOf = key(new Date()), { strava = true } = {}) {
   const since = key(addDays(parse(asOf), -84));
   const vo2Day = Object.keys(metrics).filter(d => d <= asOf && metrics[d].vo2max).sort().pop();
   const vo2 = sport === 'Run' && vo2Day ? metrics[vo2Day].vo2max : null;
   const [minKm, maxKm, e] = FROM[sport];
-  const ps = workouts.filter(w => w.date >= since && w.date <= asOf && sportOf(w) === sport && w.km >= minKm && w.km <= maxKm && w.min && !/virtual/i.test(w.sport || ''))
-    .map(w => riegel(w.min, w.km, km, e));
+  const from = since;
+  // Sessions from intervals.icu, plus outdoor sessions from the Strava history (intervals.icu can't share ones it got from Strava).
+  const ps = workouts.filter(w => w.date >= from && w.date <= asOf && sportOf(w) === sport && w.km >= minKm && w.km <= maxKm && w.min && !/virtual/i.test(w.sport || ''))
+    .map(w => ({ t: riegel(w.min, w.km, km, e), name: w.name, date: w.date, km: w.km }));
+  const code = { Run: 'R', Bike: 'B', Swim: 'S' }[sport];
+  for (const r of strava ? CTX.strava || [] : []) if (r[1] === code && !r[5] && r[0] >= from && r[0] <= asOf && r[2] >= minKm && r[2] <= maxKm && r[3] > 0)
+    ps.push({ t: riegel(r[3] / 60, r[2], km, e), name: r[6] || 'Strava session', date: r[0], km: r[2], strava: true });
+  const top = ps.length ? ps.reduce((a, b) => (b.t < a.t ? b : a)) : null;
   const res = resultAt(sport, km, asOf);
-  return { vo2: vo2 ? timeFromVo2(vo2, km) : null, recent: ps.length ? Math.min(...ps) : null, result: res ? res.min : null, res };
+  return { vo2: vo2 ? timeFromVo2(vo2, km) : null, recent: top ? top.t : null, by: top, result: res ? res.min : null, res };
 }
 // The single best estimate. A real result at (or near) the distance comes first: it was raced on a real
 // course. Otherwise the faster of VO2 max and recent sessions.
+// What a prediction comes from, in words: a race result, a session (named, with its date) or the watch's VO2 max.
+export function basisOf(p) {
+  if (!p) return null;
+  if (p.result != null && p.res) return `from your ${p.res.r.name} (${p.res.r.date})`;
+  if (p.recent != null && (p.vo2 == null || p.recent <= p.vo2) && p.by) return `from your ${p.by.name}, ${Math.round(p.by.km * 100) / 100} km on ${fmtDay(p.by.date)}${p.by.strava ? ' (Strava)' : ''}`;
+  if (p.vo2 != null) return 'from your watch’s VO2 max';
+  return null;
+}
 export const bestOf = p => p.result ?? (p.recent && p.vo2 ? Math.min(p.recent, p.vo2) : p.recent ?? p.vo2 ?? null);
 
 // Predicted times from your watch's VO2 max and from your best recent sessions.

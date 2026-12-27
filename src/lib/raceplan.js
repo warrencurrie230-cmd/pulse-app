@@ -1,6 +1,6 @@
 // Race-day plan: pacing for each leg, fuelling, race week and kit, from your predictions, FTP and weight.
 // Rules of thumb used by coaches; your Pulse Coach can tailor them (Ask your coach for a full race plan).
-import { RACES, bestOf, fmtTime, predictAt } from './performance';
+import { RACES, basisOf, bestOf, fmtTime, predictAt } from './performance';
 import { sportOf } from './coachplan';
 
 const mmss = t => { t = Math.round(t); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -44,31 +44,31 @@ export function racePlan(race, metrics, workouts, athlete, asOf) {
   const legs = [];
   let total = 0;
   if (R.legs.swim) {
-    const km = R.legs.swim, t = bestOf(predictAt(metrics, workouts, 'Swim', km, asOf ?? undefined));
+    const km = R.legs.swim, pr = predictAt(metrics, workouts, 'Swim', km, asOf ?? undefined), t = bestOf(pr);
     const time = t ? t * (tri ? 1.03 : 1) : null; if (time) total += time;
-    legs.push({ sport: 'Swim', km, time, targets: time ? swimTargets(km, time) : null, lines: [
+    legs.push({ sport: 'Swim', km, time, basis: basisOf(pr), targets: time ? swimTargets(km, time) : null, lines: [
       time ? `Aim for about ${mmss((time * 60) / (km * 10))} /100 m${tri ? ' (a touch easier than flat out, to save your legs and arms for the bike)' : ''}.` : 'Swim at a pace you could hold for the whole distance; ease into it for the first 200 m.',
       'Start wide or at the back if crowds bother you, and sight every 6–8 strokes in open water.',
       tri ? 'Kick a little harder for the last 100 m to wake your legs up for the bike.' : 'Build the pace in the second half if you feel good.',
     ] });
   }
   if (R.legs.bike) {
-    const km = R.legs.bike, [a, b] = bikeIF(km, tri), t = bestOf(predictAt(metrics, workouts, 'Bike', km, asOf ?? undefined));
+    const km = R.legs.bike, [a, b] = bikeIF(km, tri), pr = predictAt(metrics, workouts, 'Bike', km, asOf ?? undefined), t = bestOf(pr);
     const time = t ? t * (tri ? 1.04 : 1) : null; if (time) total += time;
-    legs.push({ sport: 'Bike', km, time, targets: time ? bikeTargets(km, time, ftp ? `${Math.round(ftp * a)}–${Math.round(ftp * b)} W` : null) : null, lines: [
+    legs.push({ sport: 'Bike', km, time, basis: basisOf(pr), targets: time ? bikeTargets(km, time, ftp ? `${Math.round(ftp * a)}–${Math.round(ftp * b)} W` : null) : null, lines: [
       ftp ? `Hold ${Math.round(ftp * a)}–${Math.round(ftp * b)} W on average (${Math.round(a * 100)}–${Math.round(b * 100)}% of your ${ftp} W FTP).` : `Ride at ${a >= 0.85 ? 'zone 3–4' : 'zone 2–3'} heart rate. Pulse can give watts once intervals.icu has your FTP.`,
       'Keep surges on hills under about 110% of that target; spin a lighter gear rather than grinding.',
       tri ? 'Ease off slightly in the last 5 km and spin a higher cadence to get ready to run.' : 'Save something for the last quarter, then empty the tank.',
     ] });
   }
   if (R.legs.run) {
-    const km = R.legs.run, fresh = bestOf(predictAt(metrics, workouts, 'Run', km, asOf ?? undefined));
+    const km = R.legs.run, pr = predictAt(metrics, workouts, 'Run', km, asOf ?? undefined), fresh = bestOf(pr);
     const [s1, s2] = tri ? offBike(km) : [0, 0];
     const time = fresh ? fresh * (1 + (s1 + s2) / 2) : null; if (time) total += time;
     const pace = m => mmss((m * 60) / km);
     // per-km minutes: easy start (slow end of the off-the-bike range, or 5 s slower than target), faster finish
     const tgt = time ? time / km : null, slow = tgt && (tri ? (fresh * (1 + s2)) / km : tgt + 5 / 60), fast = tgt && (tri ? (fresh * (1 + s1)) / km : Math.max(tgt - 5 / 60, tgt * 0.98));
-    legs.push({ sport: 'Run', km, time, targets: time && km >= 3 ? runTargets(km, time, Math.max(slow, tgt), Math.min(fast, tgt)) : null, lines: [
+    legs.push({ sport: 'Run', km, time, basis: basisOf(pr), targets: time && km >= 3 ? runTargets(km, time, Math.max(slow, tgt), Math.min(fast, tgt)) : null, lines: [
       fresh ? (tri ? `Your fresh-legs pace is about ${pace(fresh)} /km. Off the bike, aim for ${pace(fresh * (1 + s1))}–${pace(fresh * (1 + s2))} /km.` : `Aim for about ${pace(fresh)} /km.`) : 'Run at a pace that feels controlled for the first half.',
       tri ? 'Your legs will feel heavy for the first 1–2 km: shorten your stride and keep your cadence up rather than chasing pace.' : 'Start the first kilometre 5–10 seconds slower than target, then settle in.',
       km >= 20 ? 'Walk the aid stations if it helps you drink and take a gel properly.' : 'Push the last quarter if you feel good.',
