@@ -10,6 +10,7 @@ import { DayLink } from '../components/PlanLink';
 import { kmLabel, plannedKm } from '../lib/estimate';
 import { addDays, fmtDay, key, today } from '../lib/dates';
 import { Button, C, Card, H2, Row, Small } from '../components/ui';
+import { planIcs } from '../lib/ics';
 
 const TYPE_COL = { swim: '#338ced', bike: '#c98500', run: C.coral, strength: C.plum, mobility: C.go, sport: '#a59ca8' };
 const SPORT_COL = { Swim: '#338ced', Bike: '#c98500', Run: C.coral, Strength: C.plum };
@@ -61,6 +62,7 @@ export default function Calendar() {
   const [ask, setAsk] = useState(null); // target day waiting for confirmation
   const [msg, setMsg] = useState(null);
   const [gm, setGm] = useState(null);
+  const [cal, setCal] = useState(null);
 
   const now = new Date(), anchor = new Date(now.getFullYear(), now.getMonth() + month, 1);
   const grid = monthGrid(anchor);
@@ -93,6 +95,16 @@ export default function Calendar() {
       setSel(ask);
     } catch (e) { setMsg(e.message); }
     setMoving(null); setAsk(null);
+  };
+  // Planned sessions into the phone's own calendar, as a .ics file (Share → Calendar or Save to Files, then open it).
+  const toPhone = async () => {
+    const { text, count } = planIcs(cp, t, 42);
+    if (!count) return setCal('No planned sessions from today on to add.');
+    const file = new File([text], 'pulse-training.ics', { type: 'text/calendar' });
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); setCal(`Shared ${count} sessions. If Calendar isn’t in the list, tap Save to Files, then open the file in Files and tap Add All.`); return; } }
+    catch (e) { if (e?.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = 'pulse-training.ics'; document.body.appendChild(a); a.click(); a.remove();
+    setCal(`Downloaded ${count} sessions. Open pulse-training.ics and tap Add All.`);
   };
   const resend = async () => { setGm('busy'); const r = await sendToGarmin(); setGm(r.ok ? 'done' : `error:${r.error}`); };
 
@@ -174,6 +186,15 @@ export default function Calendar() {
               <Text style={{ color: C.ink }}>✓ {w.name} · {w.min != null ? Math.round(w.min) : '?'} min{extrasOf(day.items, [w]).length ? <Text style={{ color: SPORT_COL[sportOf(w)] || C.mute, fontWeight: '700' }}> · extra</Text> : null} <Text style={{ color: C.coral }}>Review ›</Text></Text>
             </Pressable>
           ))}
+        </Card>
+      </>)}
+
+      {cp && (<>
+        <H2>Your phone’s calendar</H2>
+        <Card>
+          <Small>Adds your planned sessions for the next 6 weeks to your iPhone’s Calendar app, as all-day events with the session details. After a plan update, add them again: sessions with the same name and day are updated rather than doubled in most calendars.</Small>
+          <Button title="Add to my phone’s calendar" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={toPhone} />
+          {cal && <Text style={{ color: C.ink, marginTop: 8 }}>{cal}</Text>}
         </Card>
       </>)}
 
