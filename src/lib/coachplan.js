@@ -463,3 +463,26 @@ export function checkinDue(plan, date) {
   if (since >= 7) return `It’s been ${since} days since your plan was updated. Check in so your coach can adjust it to how training is going.`;
   return null;
 }
+
+// A short, fresh update for the coach: today's fitness and form, the last 7 days of recovery and sessions,
+// niggles and moved sessions. Pasted on top of the full data, so plan changes use today's numbers.
+export function quickUpdate(metrics, workouts, { niggles = {}, moves = [], feel = {} } = {}) {
+  const now = new Date(), to = key(now), from = key(addDays(now, -6)), loads = loadByDay(workouts);
+  const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
+  const out = ['PULSE UPDATE ' + from + ' to ' + to, ''];
+  const latest = Object.keys(metrics).filter(d => d <= to && metrics[d].ctl != null).sort().pop();
+  if (latest) { const m = metrics[latest]; out.push(`Fitness (CTL) ${Math.round(m.ctl)}, fatigue (ATL) ${Math.round(m.atl)}, form ${Math.round(m.ctl - m.atl)} (intervals.icu, ${latest})`); }
+  const r = readiness(metrics, to);
+  if (r) out.push(`Readiness today ${r.score}/100 (${r.lvl})`);
+  out.push('', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load');
+  for (let d = parse(from); key(d) <= to; d = addDays(d, 1)) {
+    const k = key(d), m = metrics[k] || {}, rd = readiness(metrics, k);
+    out.push([k, rd?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));
+  }
+  const done = workouts.filter(w => w.date >= from && w.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  out.push('', 'Sessions: date, name (type, min, distance, avg HR, load, how it felt)');
+  if (!done.length) out.push('(none)');
+  for (const w of done) out.push(`${w.date} ${w.name} (${w.sport || w.type || ''}, ${w.min != null ? Math.round(w.min) : '?'} min${w.km ? `, ${Math.round(w.km * 100) / 100} km` : ''}${w.hr ? `, HR ${Math.round(w.hr)}` : ''}${w.load ? `, load ${Math.round(w.load)}` : ''}${feel[w.id]?.rpe || w.rpe ? `, felt ${feel[w.id]?.rpe || w.rpe}/10` : ''})${feel[w.id]?.note ? ` · athlete's note: "${feel[w.id].note}"` : ''}`);
+  out.push(...niggleLines(niggles, key(addDays(now, -13)), to), ...moveLines(moves));
+  return out.join('\n');
+}

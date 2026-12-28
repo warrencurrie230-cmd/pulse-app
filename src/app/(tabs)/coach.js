@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { copy, paste } from '../../lib/clipboard';
 import { useData } from '../../lib/store';
-import { COACH_URL, coachExport } from '../../lib/coachplan';
+import { COACH_URL, coachExport, quickUpdate } from '../../lib/coachplan';
 import { readCoachReview } from '../../lib/review';
 import { addDays, fmtDay, key } from '../../lib/dates';
 import { Button, C, Card, H2, H3, Row, Screen, Small, s } from '../../components/ui';
@@ -72,6 +72,12 @@ export default function Coach() {
     catch { setShown(t); setMsg({ at: 'copy', ok: false, text: 'Copying isn’t allowed here. Select the text below and copy it yourself.' }); }
   };
 
+  const copyUpdate = async () => {
+    const t = quickUpdate(metrics, workouts, { niggles: data.niggles, moves: data.moves, feel: data.feel });
+    try { await copy(t); setShown(null); setMsg({ at: 'copy', ok: true, text: 'Copied today’s health update (fitness, form, last 7 days of recovery and sessions). Open Pulse Coach and tap Paste in “Your training data”. It adds to your full data, so do a full copy every week or two.' }); }
+    catch { setShown(t); setMsg({ at: 'copy', ok: false, text: 'Copying isn’t allowed here. Select the text below and copy it yourself.' }); }
+  };
+
   return (
     <Screen title="Coach">
       <Card style={{ backgroundColor: C.plum, marginTop: 8 }}>
@@ -102,6 +108,8 @@ export default function Coach() {
           {syncMsg && <Text style={{ color: syncMsg.ok ? C.go : C.low, marginTop: 8, fontSize: 14 }}>{syncMsg.text}</Text>}
         </View>
         <Button title="Copy my data for the coach" style={{ marginTop: 12 }} onPress={copyData} />
+        <Button kind="ghost" title="Copy today’s health update" style={{ marginTop: 8 }} onPress={copyUpdate} />
+        <Small style={{ marginTop: 4 }}>Quick and short: fitness, form, recovery and sessions from the last 7 days. Sync first, then copy this before you ask about your plan or run a check-in.</Small>
         <Note msg={msg} at="copy" />
         {shown && <TextInput value={shown} multiline editable={false} selectTextOnFocus style={[s.input, { minHeight: 160, marginTop: 12, fontSize: 12 }]} accessibilityLabel="Your data" />}
       </Card>
