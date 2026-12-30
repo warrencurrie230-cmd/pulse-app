@@ -6,6 +6,7 @@ import { testConnection } from '../lib/intervals';
 import { backupAge, backupSummary, makeBackup, pickBackupFile, readBackup, saveBackupFile } from '../lib/backup';
 import { copy, paste } from '../lib/clipboard';
 import { Button, C, Card, Field, H2, H3, Row, Small } from '../components/ui';
+import { BUILD } from '../lib/build';
 
 // How much of the phone's browser storage Pulse uses (Safari allows about 5 MB).
 function StorageLine({ s }) {
@@ -164,6 +165,7 @@ export default function Settings() {
         <H3 style={{ marginTop: 12 }}>Your own entries win</H3>
         <Small style={{ marginTop: 4 }}>Anything you type in a morning check-in replaces the synced value for that day.</Small>
       </Card>
+      <Small style={{ marginTop: 24, textAlign: 'center' }}>Pulse version: {BUILD}</Small>
     </ScrollView>
   );
 }
