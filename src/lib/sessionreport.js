@@ -204,8 +204,8 @@ export function buildReport(w, ctx) {
     const notes = lapNotes(laps, sport);
     const cadName = sport === 'Swim' ? 'Strokes' : 'Cadence';
     rep.splits = {
-      title: k === 'bike' ? 'Blocks' : 'Splits',
-      cols: ['Lap', 'Dist', 'Time', k === 'bike' ? 'Power' : sport === 'Swim' ? 'Pace /100' : 'Pace /km', 'HR avg / max', cadName, 'Read'],
+      title: laps[0]?.split ? (k === 'bike' ? 'Splits (every 5 km)' : 'Splits (every km)') : k === 'bike' ? 'Blocks' : 'Splits',
+      cols: [laps[0]?.split ? 'Km' : 'Lap', 'Dist', 'Time', k === 'bike' ? 'Power' : sport === 'Swim' ? 'Pace /100' : 'Pace /km', 'HR avg / max', cadName, 'Read'],
       rows: laps.map((l, i) => [l.label || String(i + 1), mTxt(l.m), mmss(l.secs), k === 'bike' ? (l.w ? `${l.w} W` : l.v ? `${r1(l.v * 3.6)} km/h` : '–') : l.v ? mmss(sport === 'Swim' ? 100 / l.v : 1000 / l.v) : '–', l.hr ? `${l.hr}${l.maxHr ? ` / ${Math.round(l.maxHr)}` : ''}` : '–', l.cad ? String(l.cad) : '–', notes[i]]),
     };
     const hrZ1 = w.hrZones?.[0];

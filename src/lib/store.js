@@ -289,9 +289,9 @@ export function DataProvider({ children }) {
       deleteRace: id => update(d => ({ races: allRaces(d).filter(x => x.id !== id) })),
       // Reps and laps of one intervals.icu session, fetched once and kept.
       loadLaps: async (id, force, sport) => {
-        if (!creds || !String(id).startsWith('icu-') || lapsBusy.has(id) || (!force && data.laps?.[id])) return;
+        if (!creds || !String(id).startsWith('icu-') || lapsBusy.has(id) || (!force && data.laps?.[id]?.v === 2)) return; // v2: even splits for steady sessions
         lapsBusy.add(id);
-        try { const list = await getLaps(creds, id, sport); update(d => ({ laps: { ...(d.laps || {}), [id]: { list, t: Date.now() } } })); }
+        try { const list = await getLaps(creds, id, sport); update(d => ({ laps: { ...(d.laps || {}), [id]: { list, t: Date.now(), v: 2 } } })); }
         catch (e) { update(d => ({ laps: { ...(d.laps || {}), [id]: { list: [], t: Date.now(), err: e.message } } })); }
         finally { lapsBusy.delete(id); }
       },

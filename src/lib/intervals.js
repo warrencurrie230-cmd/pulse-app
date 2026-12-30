@@ -63,7 +63,53 @@ export async function getLaps(creds, id, sport) {
   const raw = String(id).replace(/^icu-/, '');
   let j = await get(`/activity/${encodeURIComponent(raw)}/intervals`, creds);
   if (!j || !(j.icu_intervals || []).length) { const a = await get(`/activity/${encodeURIComponent(raw)}?intervals=true`, creds); if (a?.icu_intervals?.length) j = a; }
-  return mapLaps(j, sport);
+  const laps = mapLaps(j, sport);
+  // For a steady run or ride, intervals.icu's "intervals" are efforts it found from changes in power, pace or HR
+  // (so odd distances like 171 m). Even splits (each km on a run, each 5 km on a ride) read better there.
+  if (/run|walk|hike|ride/i.test(sport || '') && !structured(laps)) {
+    try {
+      const st = await get(`/activity/${encodeURIComponent(raw)}/streams?types=time,distance,heartrate,cadence,velocity_smooth`, creds);
+      const sp = evenSplits(st, sport);
+      if (sp.length > 1) return sp;
+    } catch { /* keep intervals.icu's */ }
+  }
+  return laps;
+}
+
+// A planned interval session: at least 3 work reps of a similar length (within about 30%).
+export function structured(laps) {
+  const work = laps.filter(l => l.kind === 'work' && l.secs);
+  if (work.length < 3) return false;
+  const avg = work.reduce((a, l) => a + l.secs, 0) / work.length;
+  return work.every(l => Math.abs(l.secs - avg) / avg <= 0.3);
+}
+
+// Even splits from the second-by-second streams: every 1 km (5 km on a ride), plus the last part.
+export function evenSplits(j, sport) {
+  const list = Array.isArray(j) ? j : j && typeof j === 'object' ? Object.entries(j).map(([type, data]) => ({ type, data })) : [];
+  const by = {};
+  for (const x of list) if (x && x.type && Array.isArray(x.data)) by[x.type] = x.data;
+  const t = by.time, d = by.distance;
+  if (!t || !d || t.length < 2) return [];
+  const step = /ride/i.test(sport || '') ? 5000 : 1000, run = !/ride/i.test(sport || '');
+  const out = [];
+  let a = 0;
+  const close = b => {
+    const secs = (+t[b] || 0) - (+t[a] || 0), m = (+d[b] || 0) - (+d[a] || 0);
+    if (secs <= 0 || m < 50) return;
+    const seg = k => { const v = (by[k] || []).slice(a + 1, b + 1).map(Number).filter(x => x > 0); return v; };
+    const hr = seg('heartrate'), cad = seg('cadence');
+    let c = cad.length ? cad.reduce((x, y) => x + y, 0) / cad.length : null;
+    if (c != null && run && c < 120) c *= 2;
+    out.push({ kind: null, label: null, secs: Math.round(secs), m: Math.round(m), v: m / secs,
+      hr: hr.length ? Math.round(hr.reduce((x, y) => x + y, 0) / hr.length) : null, maxHr: hr.length ? Math.round(Math.max(...hr)) : null,
+      w: null, elev: null, cad: c != null ? Math.round(c) : null, split: true });
+  };
+  for (let i = 1; i < d.length; i++) {
+    if ((+d[i] || 0) - (+d[a] || 0) >= step) { close(i); a = i; }
+  }
+  close(d.length - 1);
+  return out;
 }
 
 // intervals.icu intervals → { kind: 'work' | 'rest', label, secs, m (metres), v (metres per second), hr, maxHr, w (watts), cad, stride, strokes, swolf }.
