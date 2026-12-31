@@ -18,6 +18,7 @@ import { compareSession, matchFor, plannedFor } from './compliance';
 import { repNotes, techParts } from './laps';
 import { brickRide, isOpenWater } from './bricks';
 import { niggleLines } from './niggles';
+import { recoveryTime } from './recovery';
 import { moveLines } from './calendar';
 import { wDist } from './distance';
 
@@ -366,11 +367,17 @@ function earlierLines(metrics, workouts, strava, paceFrom, before) {
   return out;
 }
 
+// Pulse's recovery-time estimate, as one line for the coach.
+function recoveryLine(metrics, workouts) {
+  const rt = recoveryTime(metrics, workouts);
+  return rt.hours ? `Recovery time (Pulse estimate from session loads, HRV, sleep and form): about ${rt.hours} h still to go, mostly from ${rt.from.name} (${rt.from.date})${rt.why.length ? `; adjusted for ${rt.why.join(', ')}` : ''}` : 'Recovery time (Pulse estimate): recovered';
+}
+
 export function coachExport(metrics, workouts, plan, days = 56, food = {}, feel = {}, race = null, { reviews = {}, laps = {}, niggles = {}, moves = [], glucose = [], bests = null, totals = null, strava = null, paceFrom = null } = {}) {
   const now = new Date(), from = key(addDays(now, -days + 1)), loads = loadByDay(workouts);
   const r1 = v => (v == null ? '' : Math.round(v * 10) / 10);
   const inRange = workouts.filter(w => w.date >= from && w.date <= key(now));
-  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...historyLines(totals, strava, key(now), paceFrom), ...earlierLines(metrics, workouts, strava, paceFrom, from), ...garminLines(metrics, Array.from({ length: 7 }, (_, i) => key(addDays(now, i - 6)))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
+  const lines = ['PULSE DATA ' + from + ' to ' + key(now), '', ...summaryLines(metrics, inRange, from, key(now)), recoveryLine(metrics, workouts), ...performanceLines(metrics, workouts, plan, race, key(now)), ...weekLines(metrics, workouts, plan, food, now, race), ...niggleLines(niggles, from, key(now)), ...glucoseLines(glucose, metrics, key(addDays(now, -27))), ...bestLines(bests), ...historyLines(totals, strava, key(now), paceFrom), ...earlierLines(metrics, workouts, strava, paceFrom, from), ...garminLines(metrics, Array.from({ length: 7 }, (_, i) => key(addDays(now, i - 6)))), ...moveLines(moves), '', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load'];
   for (let d = parse(from); key(d) <= key(now); d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, r = readiness(metrics, k);
     lines.push([k, r?.score ?? '', m.hrv ?? '', m.rhr ?? '', r1(m.sleep), m.sleepScore ?? '', m.bb ?? '', m.weight ?? '', m.steps ?? '', loads[k] ? Math.round(loads[k]) : ''].join(','));
@@ -474,6 +481,7 @@ export function quickUpdate(metrics, workouts, { niggles = {}, moves = [], feel 
   if (latest) { const m = metrics[latest]; out.push(`Fitness (CTL) ${Math.round(m.ctl)}, fatigue (ATL) ${Math.round(m.atl)}, form ${Math.round(m.ctl - m.atl)} (intervals.icu, ${latest})`); }
   const r = readiness(metrics, to);
   if (r) out.push(`Readiness today ${r.score}/100 (${r.lvl})`);
+  out.push(recoveryLine(metrics, workouts));
   out.push('', 'Daily: date, readiness, HRV ms, resting HR, sleep h, sleep score, energy, weight kg, steps, training load');
   for (let d = parse(from); key(d) <= to; d = addDays(d, 1)) {
     const k = key(d), m = metrics[k] || {}, rd = readiness(metrics, k);

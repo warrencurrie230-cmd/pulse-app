@@ -16,6 +16,7 @@ import { WorkoutCard, coachNote } from '../../components/WorkoutCard';
 import { TodayWeather } from '../../components/Weather';
 import { RaceCard } from '../../components/Performance';
 import { raceReadiness } from '../../lib/performance';
+import { recoveryText, recoveryTime } from '../../lib/recovery';
 import { backupDue } from '../../lib/backup';
 import { sessionFuel } from '../../lib/raceplan';
 import { currentNiggles, niggleAlert } from '../../lib/niggles';
@@ -93,6 +94,8 @@ export default function Today() {
   const { metrics, workouts, data, creds, sync, addWater } = useData();
   const k = today(), r = readiness(metrics, k), m = metrics[k] || {};
   const sess = sessionFor(data, k);
+  const [nowT] = useState(() => Date.now());
+  const rec = recoveryTime(metrics, workouts, nowT);
   const due = checkinDue(data.coachPlan, k);
   const sore = niggleAlert(data.niggles, k), aches = currentNiggles(data.niggles, k, 3);
   // On a less-than-great day, show the coach's own rules for adjusting.
@@ -119,6 +122,8 @@ export default function Today() {
         <View style={{ flex: 1 }}>
           <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800' }}>{r ? r.label : 'No readiness yet'}</Text>
           <Text style={{ color: '#fff', opacity: 0.85, fontSize: 15, marginTop: 6 }}>{r ? r.advice : 'Sync from intervals.icu or add this morning’s numbers.'}</Text>
+          <Text style={{ color: '#fff', fontSize: 14, marginTop: 8, fontWeight: '700' }}>⏱ Recovery: {recoveryText(rec)}</Text>
+          {rec.hours > 0 && <Text style={{ color: '#fff', opacity: 0.8, fontSize: 13, marginTop: 2 }}>Mostly from {rec.from.name}{rec.why.length ? `; adjusted for ${rec.why.join(', ')}` : ''}. Easy sessions are fine while recovering; save hard ones for after.</Text>}
           <Button title={metrics[k] ? 'Edit check-in' : 'Check in'} style={{ marginTop: 12, alignSelf: 'flex-start' }} onPress={() => router.push('/checkin')} />
         </View>
       </View>
